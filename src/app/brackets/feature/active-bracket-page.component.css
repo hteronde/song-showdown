@@ -520,3 +520,33 @@
 .automatic-email-setting { display: flex; align-items: center; gap: 8px; margin: 0 0 28px; }
 
 .advance-schedule-dialog{width:min(960px,calc(100vw - 32px))}
+
+.week-section .section-heading {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+
+.stats-strip {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+@media (max-width: 800px) {
+  .stats-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 12px;
+  }
+
+  .stats-strip .stat-cell:nth-child(odd) {
+    padding-left: 0;
+  }
+
+  .stats-strip .stat-cell:nth-child(even) {
+    border-right: 0;
+  }
+
+  .stats-strip .stat-cell:last-child {
+    grid-column: 1 / -1;
+    border-right: 0;
+  }
+}

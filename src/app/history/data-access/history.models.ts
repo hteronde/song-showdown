@@ -1,3 +1,5 @@
+import type { TiebreakerOption } from '../../brackets/data-access/bracket.model';
+
 export interface PastMatch {
   selectedEntryId?: number | null;
   matchupId: number;
@@ -34,6 +36,7 @@ export interface PastRound {
 }
 
 export interface BracketHistoryInfo {
+  tiebreakerOption?: TiebreakerOption;
   finaleAt?: string | null;
   finaleStartRound?: number | null;
   randomizationMode?: 'none' | 'round1' | 'each_round';

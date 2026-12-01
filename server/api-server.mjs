@@ -915,7 +915,7 @@ const server = createServer(async (request, response) => {
     try {
       await finalizeClosedWeeks();
       const [bracketRows] = await pool.execute(
-        `SELECT b.bracket_id AS bracketId,b.title,b.artist,b.logo_url AS logoUrl,b.bracket_year AS bracketYear,b.session_duration_minutes AS sessionDurationMinutes,
+        `SELECT b.bracket_id AS bracketId,b.title,b.artist,b.logo_url AS logoUrl,b.bracket_year AS bracketYear,b.tiebreaker_option AS tiebreakerOption,b.session_duration_minutes AS sessionDurationMinutes,
                 b.start_at AS startAt,(b.start_at > NOW() AND b.status <> 'complete' AND b.completed_at IS NULL) AS isUpcoming,
                 ${effectiveBracketStatus} AS status,b.paused_at AS pausedAt,b.show_full_first_round AS showFullFirstRound,b.automatic_emails_disabled AS automaticEmailsDisabled,b.anonymous,b.seeding_size AS seedingSize,b.randomization_mode AS randomizationMode,DATE_FORMAT(b.finale_at,'%Y-%m-%d') AS finaleAt,b.finale_start_round AS finaleStartRound,${awaitingFinaleSql('b')} AS awaitingFinale,
                 (SELECT status FROM bracket_finale_sessions WHERE bracket_id=b.bracket_id) AS finaleStatus,
@@ -1278,7 +1278,7 @@ const server = createServer(async (request, response) => {
   const bracketId = Number(bracketMatch[1]);
   try {
     const [bracketRows] = await pool.execute(
-      `SELECT b.bracket_id AS bracketId, b.title, b.artist,b.logo_url AS logoUrl,
+      `SELECT b.bracket_id AS bracketId, b.title, b.artist,b.logo_url AS logoUrl,b.tiebreaker_option AS tiebreakerOption,
               b.bracket_year AS bracketYear, ${effectiveBracketStatus} AS status,b.automatic_emails_disabled AS automaticEmailsDisabled,b.anonymous,b.seeding_size AS seedingSize,b.randomization_mode AS randomizationMode,DATE_FORMAT(b.finale_at,'%Y-%m-%d') AS finaleAt,b.finale_start_round AS finaleStartRound,
               f.name AS familyName,
               (SELECT COUNT(*) FROM bracket_songs bs WHERE bs.bracket_id = b.bracket_id) AS songCount

@@ -1,3 +1,4 @@
+import { BracketTiebreakerComponent } from '../../brackets/ui/bracket-tiebreaker.component';
 import { MatchupDialogDragDirective } from '../../brackets/ui/matchup-dialog-drag.directive';
 import { bracketDisplayName } from '../../brackets/state/bracket-display-name';
 import { analysisVotes, AnalysisVote, appendWinnerRound, AnalysisRound, BracketAnalysisComponent, BracketView, BracketViewToggleComponent } from '../../brackets/ui/bracket-analysis.component';
@@ -18,7 +19,7 @@ import { HistoryApiService } from '../data-access/history-api.service';
 @Component({
     selector: 'app-history-page',
     standalone: true,
-    imports: [MatchupDialogDragDirective, RouterLink, BracketChampionComponent, BracketConnectorsDirective, CommonModule, FormsModule, AdminBallotEditorComponent, SongAlbumArtComponent, AlbumColorsDirective, BracketAlbumPaletteDirective, BracketAnalysisComponent, BracketViewToggleComponent],
+    imports: [BracketTiebreakerComponent, MatchupDialogDragDirective, RouterLink, BracketChampionComponent, BracketConnectorsDirective, CommonModule, FormsModule, AdminBallotEditorComponent, SongAlbumArtComponent, AlbumColorsDirective, BracketAlbumPaletteDirective, BracketAnalysisComponent, BracketViewToggleComponent],
     templateUrl: './history-page.component.html',
     styleUrls: ['./history-page.component.css', '../../brackets/ui/bracket-layout.css', '../../brackets/ui/bracket-connectors.css']
 })

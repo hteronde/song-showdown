@@ -2,6 +2,7 @@
   <section class="upcoming-bracket-message" *ngIf="bracketData.isUpcoming; else startedBracket" aria-live="polite">
     <h1>We look forward to you participating in this bracket!</h1>
     <p>Please come back on <time [attr.datetime]="bracketData.bracket.startAt">{{ bracketData.bracket.startAt | date:'fullDate' }} at {{ bracketData.bracket.startAt | date:'shortTime' }}</time> (your local time) and cast your first vote.</p>
+    <app-bracket-tiebreaker [method]="bracketData.bracket.tiebreakerOption"></app-bracket-tiebreaker>
     <ng-container *ngTemplateOutlet="playlistLinks"></ng-container>
     <section class="upcoming-invitations" *ngIf="bracketData.invitationStatuses as invitations" aria-labelledby="upcoming-invitations-title">
       <h2 id="upcoming-invitations-title">Participant invitations</h2>
@@ -44,6 +45,7 @@
     <div class="stat-cell"><span class="stat-label">THE FIELD</span><strong>{{ bracketData.bracket.songCount }} <small>songs</small></strong><span class="stat-detail">One champion</span></div>
     <div class="stat-cell"><span class="stat-label">PLAYING NOW</span><strong>{{ paused ? 'On hold' : awaitingFinale ? 'Finale next' : finaleModeActive ? 'Finale Mode' : currentWeek ? bracketRoundLabel(currentWeek.roundName) : 'Between rounds' }}</strong><span class="stat-detail">{{ currentWeek ? 'Round ' + currentWeek.roundNumber : 'Check back for the next session' }}</span></div>
     <div class="stat-cell"><span class="stat-label">{{ finaleModeActive || awaitingFinale ? 'VOTING' : 'YOUR PICKS' }}</span><strong *ngIf="finaleModeActive || awaitingFinale">{{ awaitingFinale ? 'At the finale' : 'In person' }}</strong><strong *ngIf="!finaleModeActive && !awaitingFinale">{{ savedPicks }} <small>/ {{ currentWeek?.matchups?.length || 0 }}</small></strong><span class="stat-detail">{{ finaleModeActive || awaitingFinale ? 'Counted and recorded by the admin' : 'Votes saved this session' }}</span></div>
+    <app-bracket-tiebreaker class="stat-cell" [method]="bracketData.bracket.tiebreakerOption" [asStat]="true"></app-bracket-tiebreaker>
     <div class="stat-cell"><span class="stat-label">{{ awaitingFinale ? 'FINALE DATE' : 'VOTING CLOSES' }}</span><strong>{{ awaitingFinale ? (bracketData.bracket.finaleAt | date:'fullDate') : finaleModeActive ? 'In person' : paused ? frozenTimeRemaining : currentWeek && !currentWeek.closesAt ? 'When everyone has voted' : currentWeek?.closesAt ? (currentWeek.closesAt | date:'short') : '—' }}</strong><span class="stat-detail">{{ awaitingFinale ? 'No more online voting' : finaleModeActive ? 'Follow the live bracket below' : paused ? 'Timer paused' : currentWeek ? 'Submit a pick for each matchup' : 'No open matchups right now' }}</span></div>
   </section>
 
@@ -54,7 +56,7 @@
   <ng-container *ngTemplateOutlet="playlistLinks"></ng-container>
   <app-bracket-champion [bracketId]="bracketData.bracket.bracketId" [champion]="champion"></app-bracket-champion>
   <section class="week-section">
-    <div class="section-heading"><div><div class="eyebrow small-eyebrow">THE TOURNAMENT SO FAR</div><h2>The full bracket.</h2></div></div>
+    <div class="section-heading"><div><div class="eyebrow small-eyebrow">THE TOURNAMENT SO FAR</div><h2>The full bracket.</h2></div><app-bracket-tiebreaker *ngIf="isComplete" [method]="bracketData.bracket.tiebreakerOption"></app-bracket-tiebreaker></div>
     <div class="notice-bar" *ngIf="!isComplete && !currentWeek && !paused && !finaleModeActive && !awaitingFinale"><span class="notice-icon">◉</span><span>We're between rounds. View the results decided so far below, and check back for the next voting session.</span></div>
     <p class="bracket-visibility-note" *ngIf="hasOnlineVoting && !paused">Select a green matchup to submit or update your vote.</p>
     <div class="notice-bar" *ngIf="hasOnlineVoting && !currentWeek?.closesAt"><span>No session timer. This session advances when every assigned participant has voted in every matchup.</span></div>
@@ -72,14 +74,14 @@
           <section class="revealed-round" [class.championship-round]="columnIndex === (columns.length - 1) / 2" *ngFor="let round of columns; let columnIndex = index; trackBy: trackBracketColumn">
             <h3>{{ columnIndex === (columns.length - 1) / 2 ? 'Championship' : round.roundName }}</h3>
             <div class="revealed-round-games">
-            <button type="button" class="revealed-game" [disabled]="!canOpenMatchupDetails(item.matchup)" [attr.aria-haspopup]="canOpenMatchupDetails(item.matchup) ? 'dialog' : null" [class.voting-open]="item.status === 'Voting open' || item.matchup.matchupId === nextFinale" [attr.aria-label]="(item.matchup.matchupId === nextFinale ? 'Next finale matchup' : item.status) + (item.matchup.selectedEntryId != null ? '. Vote saved' : '') + (!canOpenMatchupDetails(item.matchup) ? '. Songs pending: ' : canVoteInMatchup(item.matchup) ? '. Vote in matchup: ' : '. Matchup details: ') + item.matchup.bracketSongATitle + ' versus ' + item.matchup.bracketSongBTitle" (click)="openMatchupDetails(item.matchup)" *ngFor="let item of round.matchups; trackBy: trackMatch" [attr.data-matchup-id]="item.matchup.matchupId" [style.grid-row]="'span ' + bracketRoundSpan(round.roundNumber)">
+            <button type="button" class="revealed-game" [disabled]="!canOpenMatchupDetails(item.matchup)" [attr.aria-haspopup]="canOpenMatchupDetails(item.matchup) ? 'dialog' : null" [class.voting-open]="item.status === 'Voting open' || item.matchup.matchupId === nextFinale" [attr.aria-label]="(item.matchup.matchupId === nextFinale ? 'Next finale matchup' : item.status) + (item.matchup.selectedEntryId != null ? '. Vote saved' : '') + (!canOpenMatchupDetails(item.matchup) ? '. Songs pending: ' : canVoteInMatchup(item.matchup) ? (item.matchup.selectedEntryId != null ? '. Change vote in matchup: ' : '. Vote in matchup: ') : '. Matchup details: ') + item.matchup.bracketSongATitle + ' versus ' + item.matchup.bracketSongBTitle" (click)="openMatchupDetails(item.matchup)" *ngFor="let item of round.matchups; trackBy: trackMatch" [attr.data-matchup-id]="item.matchup.matchupId" [style.grid-row]="'span ' + bracketRoundSpan(round.roundNumber)">
               @let statusLabel = item.status === 'On hold' || item.status === 'Finale' || item.status === 'Awaiting result' ? item.status : null;
               <span class="revealed-game-label" *ngIf="statusLabel">
                 <span class="revealed-status">{{ statusLabel }}</span>
               </span>
               <span class="revealed-team" [class.revealed-winner]="item.matchup.winnerEntryId !== null && item.matchup.winnerEntryId === item.matchup.songA.entryId" [appAlbumColors]="item.matchup.bracketSongATitle === item.matchup.songA.title ? item.matchup.songA.albumCoverUrl : null"><span [title]="item.matchup.bracketSongATitle">{{ item.matchup.bracketSongATitle }}</span><b *ngIf="item.matchup.winnerEntryId !== null && item.matchup.winnerEntryId === item.matchup.songA.entryId">✓</b></span>
               <span class="revealed-team" [class.revealed-winner]="item.matchup.winnerEntryId !== null && item.matchup.winnerEntryId === item.matchup.songB.entryId" [appAlbumColors]="item.matchup.bracketSongBTitle === item.matchup.songB.title ? item.matchup.songB.albumCoverUrl : null"><span [title]="item.matchup.bracketSongBTitle">{{ item.matchup.bracketSongBTitle }}</span><b *ngIf="item.matchup.winnerEntryId !== null && item.matchup.winnerEntryId === item.matchup.songB.entryId">✓</b></span>
-              <span class="matchup-action" [style.visibility]="canOpenMatchupDetails(item.matchup) ? null : 'hidden'">{{ canVoteInMatchup(item.matchup) ? 'Vote' : 'Details' }} ›</span>
+              <span class="matchup-action" [style.visibility]="canOpenMatchupDetails(item.matchup) ? null : 'hidden'">{{ canVoteInMatchup(item.matchup) ? (item.matchup.selectedEntryId != null ? 'Change Vote' : 'Vote') : 'Details' }} ›</span>
             </button>
             </div>
           </section>
