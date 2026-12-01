@@ -123,9 +123,11 @@
         <label for="tiebreaker-option">Tiebreaker option</label>
         <select id="tiebreaker-option" [(ngModel)]="tiebreakerOption">
           <option value="random">Random</option>
+          <option value="speed">Speed</option>
           <option *ngIf="useSeeds" value="seed">Seed (higher seed wins, #1 beats #2)</option><option *ngIf="useSeeds" value="seed_low">Seed (lower seed wins, #2 beats #1)</option>
           <option value="admin_pick">Admin pick (the admin's choice advances)</option>
         </select>
+        <span class="hint" *ngIf="tiebreakerOption === 'speed'">In an online tie, the song with the faster average vote time from session opening advances. Equal or unavailable times use a random draw. In-person finale ties are resolved by the commissioner.</span>
         <span class="hint" *ngIf="useSeeds && (tiebreakerOption === 'seed' || tiebreakerOption === 'seed_low')">{{ tiebreakerOption === 'seed' ? 'Higher-ranked seed wins (#1 beats #2).' : 'Lower-ranked seed wins (#2 beats #1).' }} Equal seeds use a random draw.</span>
       </div>
       <div class="field anonymous-field"><label for="randomize-songs"><input id="randomize-songs" name="randomizeSongs" type="checkbox" [(ngModel)]="randomizeSongs" (ngModelChange)="toggleRandomization($event)">Randomize Songs</label><div class="randomization-summary" *ngIf="randomizationMode !== 'none'"><span class="hint">{{ randomizationMode === 'round1' ? 'Random Round 1 Only' : 'Randomize Each Round' }}</span><button class="cancel" type="button" (click)="openRandomizationOptions()">Change option</button></div></div>

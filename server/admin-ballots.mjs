@@ -1,10 +1,10 @@
 import { randomizeReadyRounds, readyRoundSql } from './round-randomization.mjs';
 import { createHash } from 'node:crypto';
-import { resolveWinner, randomTiebreakerVote, decidedTieMethod } from './tiebreaker.mjs';
+import { resolveWinner, randomTiebreakerVote, decidedTieMethod, speedTie, isVoteless } from './tiebreaker.mjs';
 const fail=(status,message,extra={})=>Object.assign(new Error(message),{status,...extra});
 
 export function ballotRevision(match, participants) {
-  return createHash('sha256').update(JSON.stringify({a:match.songAEntryId,b:match.songBEntryId,winner:match.winnerEntryId,random:match.randomVote,tieBreak:match.tieBreakEntryId,ballots:participants.map(p=>[p.userId,p.selectedEntryId,p.submittedAt])})).digest('hex');
+  return createHash('sha256').update(JSON.stringify({a:match.songAEntryId,b:match.songBEntryId,winner:match.winnerEntryId,random:match.randomVote,tieBreak:match.tieBreakEntryId,ballots:participants.map(p=>[p.userId,p.selectedEntryId,p.submittedAt,p.elapsedMicros])})).digest('hex');
 }
 export function validateBallotEdits(ballots, participants, match) {
   if (!Array.isArray(ballots) || !ballots.length) throw fail(400,'No ballot changes were provided.');
@@ -27,9 +27,12 @@ function correctionPolicy(match, tieBreakEntryId) {
   return methodOverride ? tieBreakEntryId : match.inFinale || manualOverride ? 'admin_pick' : match.tiebreakerOption;
 }
 
-export function correctedTieMethod(match, tieBreakEntryId, winner, votesForA, votesForB) {
+export function correctedTieMethod(match, tieBreakEntryId, winner, votesForA, votesForB, participants = []) {
+  const configured = correctionPolicy(match, tieBreakEntryId);
+  const policy = configured === 'speed'
+    ? speedTie({...match,votesForA,votesForB},participants).policy : configured;
   return decidedTieMethod({
-    winner, votesForA, votesForB, policy: correctionPolicy(match, tieBreakEntryId),
+    winner, votesForA, votesForB, policy,
     songASeed: match.songASeed, songBSeed: match.songBSeed
   });
 }
@@ -39,15 +42,22 @@ export function correctedWinner(match, participants, tieBreakEntryId, draw) {
   const votesForA=participants.filter(p=>Number(p.selectedEntryId)===a).length;
   const votesForB=participants.filter(p=>Number(p.selectedEntryId)===b).length;
   if (!match.isClosed && !match.winnerEntryId && !match.inFinale) return {winner:null,randomVote:null};
-  const policy = correctionPolicy(match, tieBreakEntryId);
+  const configured = correctionPolicy(match, tieBreakEntryId);
+  const timing = configured === 'speed' && votesForA === votesForB
+    ? speedTie({...match,votesForA,votesForB},participants) : {};
+  const empty = isVoteless(votesForA,votesForB);
+  const policy = empty ? 'random' : timing.policy ?? configured;
   const adminVote = selectedAdminVote(match, participants);
   const pick = tieBreakEntryId === 'admin_vote' ? adminVote : match.inFinale ? tieBreakEntryId
     : tieBreakEntryId ?? (match.tieBreakEntryId != null ? Number(match.tieBreakEntryId) : adminVote);
   // Retain an already-recorded random draw while the participant count remains tied.
   const existingRandom=match.randomVote == null ? null : Number(match.randomVote);
-  const winner=policy==='random' && (match.inFinale || match.tieBreakEntryId == null) && votesForA===votesForB && [a,b].includes(existingRandom)
+  const canReuseDraw = empty
+    ? match.tieBreakMethod === 'random' || (match.tieBreakMethod == null && match.tiebreakerOption === 'random' && match.tieBreakEntryId == null)
+    : match.inFinale || match.tieBreakEntryId == null;
+  const winner=policy==='random' && canReuseDraw && votesForA===votesForB && [a,b].includes(existingRandom)
     ? existingRandom
-    : resolveWinner({votesForA,votesForB,songAEntryId:a,songBEntryId:b,songASeed:Number(match.songASeed),songBSeed:Number(match.songBSeed),tiebreakerOption:policy,adminPick:pick},draw);
+    : resolveWinner({votesForA,votesForB,songAEntryId:a,songBEntryId:b,songASeed:Number(match.songASeed),songBSeed:Number(match.songBSeed),tiebreakerOption:policy,adminPick:pick,...timing},draw);
   return {winner,randomVote:(!match.inFinale || tieBreakEntryId==='admin_vote') && policy==='admin_pick' && votesForA===votesForB ? winner : randomTiebreakerVote({votesForA,votesForB,tiebreakerOption:policy},winner)};
 }
 
@@ -66,8 +76,8 @@ export async function loadAdminBallots(c,bracketId,matchupId,familyId,lock=false
   const [brackets]=await c.execute('SELECT bracket_id FROM brackets WHERE bracket_id=? AND family_id=?'+(lock?' FOR UPDATE':''),[bracketId,familyId]);
   if(!brackets.length) throw fail(404,'Bracket not found.');
   const [rows]=await c.execute(`SELECT m.matchup_id AS matchupId,m.song_a_entry_id AS songAEntryId,m.song_b_entry_id AS songBEntryId,
-    m.winner_entry_id AS winnerEntryId,m.admin_tiebreaker_entry_id AS tieBreakEntryId,m.random_tiebreaker_vote_entry_id AS randomVote,m.next_matchup_id AS nextMatchupId,m.next_slot AS nextSlot,
-    w.week_number AS weekNumber,m.matchup_number AS matchupNumber,r.round_number AS roundNumber,
+    m.winner_entry_id AS winnerEntryId,m.admin_tiebreaker_entry_id AS tieBreakEntryId,m.random_tiebreaker_vote_entry_id AS randomVote,m.decided_tiebreaker AS tieBreakMethod,m.next_matchup_id AS nextMatchupId,m.next_slot AS nextSlot,
+    CAST(w.opens_at AS CHAR) AS openedAt,w.week_number AS weekNumber,m.matchup_number AS matchupNumber,r.round_number AS roundNumber,
     sa.title AS songATitle,sb.title AS songBTitle,
     sa.youtube_url AS songAYoutubeUrl,sa.spotify_url AS songASpotifyUrl,sb.youtube_url AS songBYoutubeUrl,sb.spotify_url AS songBSpotifyUrl,
     COALESCE(albumA.title,sa.album) AS songAAlbum,COALESCE(albumB.title,sb.album) AS songBAlbum,
@@ -98,11 +108,12 @@ export async function loadAdminBallots(c,bracketId,matchupId,familyId,lock=false
   const roundAllowed=roundAllowsBallotEditing(Number(match.roundNumber),currentRound);
   const editRestriction=!match.hasStarted ? 'Voting opens at the scheduled bracket start time. Accepting an invitation does not start voting.' : match.plannedFinaleRound!=null && Number(match.roundNumber)>=Number(match.plannedFinaleRound) && match.finaleSessionId==null ? 'This round is reserved for the finale. Begin Finale Mode to record in-person votes.' : !match.roundReady ? 'Every winner from the previous round must be known before this round can be randomized and edited.' : !roundAllowed ? 'Only the current round and the immediately previous round can be edited. Older rounds are locked.' : !(match.hasOpened||match.inFinale)||Number(match.pendingFeeders) ? 'This matchup must open and both feeder winners must be decided before its ballots can be edited.' : '';
   const [participants]=await c.execute(`SELECT u.user_id AS userId,u.display_name AS displayName,u.user_role,bm.bracket_role,
-    v.selected_entry_id AS selectedEntryId,v.submitted_at AS submittedAt
+    v.selected_entry_id AS selectedEntryId,v.submitted_at AS submittedAt,
+    CASE WHEN v.admin_recorded=FALSE THEN TIMESTAMPDIFF(MICROSECOND,?,v.submitted_at) END AS elapsedMicros
     FROM bracket_members bm JOIN users u ON u.user_id=bm.user_id
     LEFT JOIN votes v ON v.bracket_id=bm.bracket_id AND v.user_id=bm.user_id AND v.matchup_id=? AND v.submitted_at IS NOT NULL
     WHERE bm.bracket_id=? AND bm.invitation_status='accepted' AND (CASE WHEN ?=1 THEN bm.finale_participant ELSE bm.non_finale_participant END = TRUE OR v.vote_id IS NOT NULL)
-    ORDER BY u.user_id${lock?' FOR UPDATE':''}`,[matchupId,bracketId,match.inFinale?1:0]);
+    ORDER BY u.user_id${lock?' FOR UPDATE':''}`,[match.openedAt,matchupId,bracketId,match.inFinale?1:0]);
   return {...match,participants,revision:ballotRevision(match,participants),canEdit:!editRestriction,editRestriction};
 }
 
@@ -126,7 +137,7 @@ export async function saveAdminBallots(c,bracketId,matchupId,familyId,input) {
   const result = correctedWinner(correction, edited, tiePick);
   const participantVotesA=edited.filter(person=>Number(person.selectedEntryId)===Number(match.songAEntryId)).length;
   const participantVotesB=edited.filter(person=>Number(person.selectedEntryId)===Number(match.songBEntryId)).length;
-  const method = correctedTieMethod(correction, tiePick, result.winner, participantVotesA, participantVotesB);
+  const method = correctedTieMethod(correction, tiePick, result.winner, participantVotesA, participantVotesB, edited);
   const previous=match.winnerEntryId==null?null:Number(match.winnerEntryId);
   const descendants=[];
   if(result.winner!==previous) {
@@ -156,8 +167,9 @@ export async function saveAdminBallots(c,bracketId,matchupId,familyId,input) {
   }
   for(const ballot of input.ballots) {
     if(ballot.selectedEntryId===null) await c.execute('DELETE FROM votes WHERE bracket_id=? AND matchup_id=? AND user_id=?',[bracketId,matchupId,ballot.userId]);
-    else await c.execute(`INSERT INTO votes (bracket_id,matchup_id,user_id,selected_entry_id,submitted_at) VALUES (?,?,?,?,NOW())
-      ON DUPLICATE KEY UPDATE selected_entry_id=VALUES(selected_entry_id),submitted_at=NOW()`,[bracketId,matchupId,ballot.userId,ballot.selectedEntryId]);
+    else await c.execute(`INSERT INTO votes (bracket_id,matchup_id,user_id,selected_entry_id,submitted_at,admin_recorded) VALUES (?,?,?,?,NOW(6),TRUE)
+      ON DUPLICATE KEY UPDATE admin_recorded=IF(submitted_at IS NULL,TRUE,admin_recorded),
+        submitted_at=COALESCE(submitted_at,VALUES(submitted_at)),selected_entry_id=VALUES(selected_entry_id)`,[bracketId,matchupId,ballot.userId,ballot.selectedEntryId]);
   }
   for(const downstream of descendants) {
     await c.execute('DELETE FROM votes WHERE bracket_id=? AND matchup_id=?',[bracketId,downstream.matchupId]);

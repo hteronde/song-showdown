@@ -64,7 +64,7 @@ CREATE TABLE brackets (
   randomization_mode ENUM('none','round1','each_round') NOT NULL DEFAULT 'none',
   songs_per_session SMALLINT UNSIGNED NOT NULL DEFAULT 2,
   session_duration_minutes INT UNSIGNED NULL DEFAULT 10080,
-  tiebreaker_option ENUM('random', 'seed', 'seed_low', 'admin_pick') NOT NULL DEFAULT 'admin_pick',
+  tiebreaker_option ENUM('random', 'seed', 'seed_low', 'admin_pick', 'speed') NOT NULL DEFAULT 'admin_pick',
   status ENUM('draft', 'active', 'complete') NOT NULL DEFAULT 'draft',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   completed_at DATETIME(6) NULL,
@@ -222,7 +222,7 @@ CREATE TABLE matchups (
   winner_entry_id BIGINT UNSIGNED NULL,
   random_tiebreaker_vote_entry_id BIGINT UNSIGNED NULL,
   admin_tiebreaker_entry_id BIGINT UNSIGNED NULL,
-  decided_tiebreaker ENUM('random', 'seed', 'seed_low', 'admin_pick') NULL,
+  decided_tiebreaker ENUM('random', 'seed', 'seed_low', 'admin_pick', 'speed') NULL,
   -- The winning entry is routed to slot A or B of the next matchup.
   next_matchup_id BIGINT UNSIGNED NULL,
   next_slot ENUM('A', 'B') NULL,
@@ -268,7 +268,8 @@ CREATE TABLE votes (
   selected_entry_id BIGINT UNSIGNED NOT NULL,
   comment VARCHAR(500) NULL,
   -- NULL means the vote is still a draft. Set this when the user submits.
-  submitted_at DATETIME NULL,
+  submitted_at DATETIME(6) NULL,
+  admin_recorded BOOLEAN NOT NULL DEFAULT FALSE,
   PRIMARY KEY (vote_id),
   UNIQUE KEY uq_vote_per_user_per_matchup (matchup_id, user_id),
   KEY ix_votes_bracket_matchup (bracket_id, matchup_id),

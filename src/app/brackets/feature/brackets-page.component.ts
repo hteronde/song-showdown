@@ -583,7 +583,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
     automaticEmailsDisabled = false;
     anonymous = false;
     tiebreakerOption: TiebreakerOption = 'admin_pick';
-    readonly tiebreakerLabels: Record<TiebreakerOption, string> = { random: 'Random', seed: 'Seed (higher seed wins, #1 beats #2)', seed_low: 'Seed (lower seed wins, #2 beats #1)', admin_pick: "Admin pick (the admin's choice advances)" };
+    readonly tiebreakerLabels: Record<TiebreakerOption, string> = { random: 'Random', speed: 'Speed', seed: 'Seed (higher seed wins, #1 beats #2)', seed_low: 'Seed (lower seed wins, #2 beats #1)', admin_pick: "Admin pick (the admin's choice advances)" };
     durationValue = 1;
     durationUnit: 'minutes' | 'hours' | 'days' | 'weeks' = 'weeks';
     readonly songCounts = [4, 8, 16, 32, 64, 128];

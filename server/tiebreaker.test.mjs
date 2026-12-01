@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decidedTieMethod, matchupTieExplanation, resolveWinner, randomTiebreakerVote, validateSeedTiebreaker } from './tiebreaker.mjs';
+import { decidedTieMethod, matchupTieExplanation, resolveWinner, randomTiebreakerVote, validateSeedTiebreaker, speedTie } from './tiebreaker.mjs';
 const tied={votesForA:2,votesForB:2,songAEntryId:10,songBEntryId:20,songASeed:1,songBSeed:2};
 test('majority wins regardless of tiebreaker',()=>{
   assert.equal(resolveWinner({...tied,votesForA:3,tiebreakerOption:'admin_pick',adminPick:20}),10);
@@ -28,21 +28,21 @@ test('records one system vote for ties using the random policy', () => {
   assert.equal(randomTiebreakerVote({...tied,tiebreakerOption:'random',votesForA:0,votesForB:0},null),null);
 });
 
-test('zero votes use the configured tiebreaker and record random system votes',()=>{
+test('zero votes use a recorded random draw for every configured tiebreaker',()=>{
   const empty={...tied,votesForA:0,votesForB:0};
-  assert.equal(resolveWinner({...empty,tiebreakerOption:'random'},()=>0),10);
-  assert.equal(resolveWinner({...empty,tiebreakerOption:'random'},()=>1),20);
-  assert.equal(randomTiebreakerVote({...empty,tiebreakerOption:'random'},20),20);
-  assert.equal(resolveWinner({...empty,tiebreakerOption:'seed'}),10);
-  assert.equal(resolveWinner({...empty,tiebreakerOption:'admin_pick'}),null);
-  assert.equal(resolveWinner({...empty,tiebreakerOption:'admin_pick',adminPick:20}),20);
+  for(const option of ['random','seed','seed_low','admin_pick','speed']) {
+    const match={...empty,tiebreakerOption:option,adminPick:20};
+    assert.equal(resolveWinner(match,()=>0),10);
+    assert.equal(resolveWinner(match,()=>1),20);
+    assert.equal(randomTiebreakerVote(match,20),20);
+    assert.equal(decidedTieMethod({...empty,winner:20,policy:option}),'random');
+  }
 });
 
 test('lower-ranked seed policy advances the larger seed number only on ties',()=>{
   assert.equal(resolveWinner({...tied,tiebreakerOption:'seed_low'}),20);
   assert.equal(resolveWinner({...tied,songASeed:4,tiebreakerOption:'seed_low'}),10);
   assert.equal(resolveWinner({...tied,votesForA:3,tiebreakerOption:'seed_low'}),10);
-  assert.equal(resolveWinner({...tied,votesForA:0,votesForB:0,tiebreakerOption:'seed_low'}),20);
   assert.equal(resolveWinner({...tied,songASeed:2,tiebreakerOption:'seed_low'},()=>0),10);
   assert.equal(resolveWinner({...tied,songASeed:2,tiebreakerOption:'seed_low'},()=>1),20);
 });
@@ -68,8 +68,24 @@ test('matchup explanations prefer the saved rule and can recognize older tied re
   const match = {winnerEntryId: 10, songAEntryId: 10, songBEntryId: 20, songASeed: 1, songBSeed: 2};
   const tiedBallots = [{selectedEntryId: 10}, {selectedEntryId: 20}];
   assert.match(matchupTieExplanation({...match, tieBreakMethod: 'seed_low'}, [], 'random', true), /lower-ranked/);
+  assert.equal(
+    matchupTieExplanation({...match, tieBreakMethod: 'speed', winnerTitle: 'Schism'}, tiedBallots, 'speed', false),
+    'The participant votes were tied. Schism’s voters submitted their picks faster on average.'
+  );
   assert.match(matchupTieExplanation(match, tiedBallots, 'seed', false), /higher-ranked/);
   assert.match(matchupTieExplanation({...match, randomTiebreakerVoteEntryId: 10}, tiedBallots, 'admin_pick', false), /commissioner or admin/);
   assert.match(matchupTieExplanation(match, tiedBallots, 'random', true), /method was not recorded/);
   assert.equal(matchupTieExplanation(match, tiedBallots.slice(0, 1), 'seed', false), null);
+});
+
+test('speed compares average elapsed times and falls back for equal or incomplete timing', () => {
+  const match = {songAEntryId:10, songBEntryId:20, votesForA:2, votesForB:2};
+  const ballots = [[10,1],[10,19],[20,8],[20,10]].map(([selectedEntryId,elapsedMicros]) => ({selectedEntryId,elapsedMicros}));
+  const timing = speedTie(match, ballots);
+  assert.deepEqual(timing, {policy:'speed',averageA:10,averageB:9});
+  assert.equal(resolveWinner({...match,...timing,tiebreakerOption:timing.policy}),20);
+  assert.equal(resolveWinner({...match,...timing,tiebreakerOption:timing.policy,votesForA:3}),10);
+  assert.equal(speedTie(match,ballots.slice(1)).policy,'random');
+  assert.equal(speedTie({...match,votesForA:0,votesForB:0},[]).policy,'random');
+  assert.equal(speedTie(match,ballots.map(ballot=>({...ballot,elapsedMicros:5}))).policy,'random');
 });

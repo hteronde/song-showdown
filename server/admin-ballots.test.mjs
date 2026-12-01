@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { correctedWinner, validateBallotEdits, ballotRevision, roundAllowsBallotEditing } from './admin-ballots.mjs';
+import { correctedWinner, correctedTieMethod, validateBallotEdits, ballotRevision, roundAllowsBallotEditing } from './admin-ballots.mjs';
 const match={songAEntryId:10,songBEntryId:20,songASeed:1,songBSeed:2,isClosed:1,tiebreakerOption:'random',createdBy:1,winnerEntryId:10,randomVote:10};
 const people=[{userId:1,user_role:'super',selectedEntryId:10},{userId:2,user_role:'viewer',selectedEntryId:20},{userId:3,user_role:'viewer',selectedEntryId:null}];
 test('late votes replace a previous random tie with a majority',()=>{
@@ -49,7 +49,8 @@ test('finale Random choice does not override a majority or reroll an existing dr
 test('zero-vote corrections retain a saved random draw and finale can resolve zero votes',()=>{
   const empty=people.map(p=>({...p,selectedEntryId:null}));
   assert.deepEqual(correctedWinner(match,empty,null,()=>{throw new Error('Unexpected redraw');}),{winner:10,randomVote:10});
-  assert.deepEqual(correctedWinner({...match,inFinale:1,randomVote:null},empty,'random',()=>1),{winner:20,randomVote:20});
+  assert.deepEqual(correctedWinner({...match,inFinale:1,randomVote:null},empty,'seed',()=>1),{winner:20,randomVote:20});
+  assert.deepEqual(correctedWinner({...match,tiebreakerOption:'admin_pick',tieBreakMethod:'random'},empty,20,()=>{throw new Error('Unexpected redraw');}),{winner:10,randomVote:10});
 });
 
 test('finale supports higher- and lower-seed tiebreakers without overriding a majority',()=>{
@@ -86,4 +87,14 @@ test('commissioners can select a method or song for a completed online tie', () 
   assert.deepEqual(correctedWinner(online, people, 20), {winner: 20, randomVote: 20});
   assert.deepEqual(correctedWinner({...online, tiebreakerOption: 'seed'}, people, 'random', () => 1), {winner: 20, randomVote: 20});
   assert.deepEqual(correctedWinner(online, people.slice(0, 1), 20), {winner: 10, randomVote: null});
+});
+
+test('online ballot corrections apply Speed and retain a draw when timing is incomplete',()=>{
+  const online={...match,tiebreakerOption:'speed'};
+  const timed=[{...people[0],elapsedMicros:240},{...people[1],elapsedMicros:120}];
+  assert.deepEqual(correctedWinner(online,timed,null),{winner:20,randomVote:null});
+  assert.equal(correctedTieMethod(online,null,20,1,1,timed),'speed');
+  const missing=[timed[0],people[1]];
+  assert.deepEqual(correctedWinner(online,missing,null),{winner:10,randomVote:10});
+  assert.equal(correctedTieMethod(online,null,10,1,1,missing),'random');
 });

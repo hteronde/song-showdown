@@ -1,3 +1,4 @@
+import {finalizeClosedMatchups} from './session-progression.mjs';
 import {randomizeReadyRounds} from './round-randomization.mjs';
 import {sendBracketEmail} from './bracket-email.mjs';
 import { processSessionEmails } from './session-emails.mjs';
@@ -85,6 +86,25 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       const [firstMatch]=history.body.rounds[0].matchups;
       assert.equal(firstMatch.songA.artist,'Test artist');
       assert.equal(firstMatch.songB.artist,'Cover artist');
+    });
+
+    await t.test('speed advances the faster side of an online tie using session opening time',async()=>{
+      const br=await bracket(a);
+      await db.pool.execute("UPDATE brackets SET tiebreaker_option='speed' WHERE bracket_id=?",[br.id]);
+      await db.pool.execute('UPDATE bracket_weeks SET opens_at=DATE_SUB(NOW(6),INTERVAL 10 MINUTE),closes_at=DATE_SUB(NOW(6),INTERVAL 1 MINUTE) WHERE week_id=?',[br.weeks[0]]);
+      await db.pool.execute(`INSERT INTO votes (bracket_id,matchup_id,user_id,selected_entry_id,submitted_at)
+        VALUES (?,?,?,?,DATE_SUB(NOW(6),INTERVAL 2 MINUTE)),(?,?,?,?,DATE_SUB(NOW(6),INTERVAL 5 MINUTE))`,
+        [br.id,br.matches[0],a.owner.id,br.entries[0],br.id,br.matches[0],a.member.id,br.entries[1]]);
+      const connection=await db.pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        await finalizeClosedMatchups(connection,br.id,br.weeks[0]);
+        await connection.commit();
+      } finally {connection.release();}
+      const [[match]]=await db.pool.execute('SELECT winner_entry_id,decided_tiebreaker,random_tiebreaker_vote_entry_id FROM matchups WHERE matchup_id=?',[br.matches[0]]);
+      assert.equal(Number(match.winner_entry_id),br.entries[1]);
+      assert.equal(match.decided_tiebreaker,'speed');
+      assert.equal(match.random_tiebreaker_vote_entry_id,null);
     });
 
     await t.test('custom bracket email is scoped to managers and accepted participants',async()=>{
@@ -433,7 +453,7 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       });
       assert.equal(advanced.status, 200);
       // Simulate an older zero-ballot result without a saved method.
-      await db.pool.execute('UPDATE matchups SET decided_tiebreaker=NULL WHERE matchup_id=?', [br.matches[1]]);
+      await db.pool.execute('UPDATE matchups SET winner_entry_id=?,decided_tiebreaker=NULL,random_tiebreaker_vote_entry_id=NULL WHERE matchup_id=?', [br.entries[2],br.matches[1]]);
       for (const role of ['commissioner', 'member']) {
         await db.pool.execute('UPDATE bracket_members SET bracket_role=? WHERE bracket_id=? AND user_id=?', [role, br.id, a.member.id]);
         const response = await http(`/api/brackets/${br.id}/voting`, {cookie: a.member.cookie});
@@ -496,11 +516,18 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       const body={weekId:plan.weekId,revision:plan.revision,nextStartsNow:true,sessions:plan.sessions.map(({weekId,opensAt,closesAt})=>({weekId,opensAt,closesAt}))};
       assert.equal((await http(path,{cookie:a.member.cookie,method:'POST',body})).status,404);
       await db.pool.execute("UPDATE brackets SET tiebreaker_option='admin_pick' WHERE bracket_id=?",[br.id]);
+      const [extra]=await db.pool.execute("INSERT INTO users (family_id,email,display_name,user_role) VALUES (?,?,'Extra voter','viewer')",[a.id,'advance-tie-voter@integration.example']);
+      await db.pool.execute('INSERT INTO bracket_members (bracket_id,family_id,user_id) VALUES (?,?,?)',[br.id,a.id,extra.insertId]);
+      await db.pool.execute('INSERT INTO votes (bracket_id,matchup_id,user_id,selected_entry_id,submitted_at) VALUES (?,?,?,?,NOW()),(?,?,?,?,NOW())',
+        [br.id,br.matches[0],a.member.id,br.entries[0],br.id,br.matches[0],extra.insertId,br.entries[1]]);
       const before=(await db.pool.execute('SELECT * FROM bracket_weeks WHERE bracket_id=? ORDER BY week_number',[br.id]))[0];
       assert.equal((await http(path,{cookie:a.owner.cookie,method:'POST',body})).status,409);
       assert.deepEqual((await db.pool.execute('SELECT * FROM bracket_weeks WHERE bracket_id=? ORDER BY week_number',[br.id]))[0],before);
-      await db.pool.execute("UPDATE brackets SET tiebreaker_option='random' WHERE bracket_id=?",[br.id]);
+      await db.pool.execute('DELETE FROM votes WHERE bracket_id=?',[br.id]);
       assert.equal((await http(path,{cookie:a.owner.cookie,method:'POST',body})).status,200);
+      const [draws]=await db.pool.execute('SELECT decided_tiebreaker,winner_entry_id,random_tiebreaker_vote_entry_id FROM matchups WHERE week_id=?',[br.weeks[0]]);
+      assert.equal(draws.length,2);
+      assert.ok(draws.every(row=>row.decided_tiebreaker==='random' && row.winner_entry_id===row.random_tiebreaker_vote_entry_id));
       const [after]=await db.pool.execute('SELECT opens_at,closes_at FROM bracket_weeks WHERE bracket_id=? ORDER BY week_number',[br.id]);
       assert.equal(new Date(after[0].closes_at).getTime(),new Date(after[1].opens_at).getTime());assert.equal(after[1].closes_at,null);
     });

@@ -1,5 +1,5 @@
 import {getManagedSessions,validateSessionDates} from './session-management.mjs';
-import {resolveWinner,randomTiebreakerVote,decidedTieMethod} from './tiebreaker.mjs';
+import {resolveWinner,randomTiebreakerVote,decidedTieMethod,speedTie} from './tiebreaker.mjs';
 import {randomizeReadyRounds,readyRoundSql} from './round-randomization.mjs';
 
 export async function finalizeClosedMatchups(connection,bracketId=null,weekId=null) {
@@ -8,7 +8,7 @@ export async function finalizeClosedMatchups(connection,bracketId=null,weekId=nu
         `SELECT m.matchup_id AS matchupId,m.bracket_id AS bracketId,
                 m.song_a_entry_id AS songAEntryId,m.song_b_entry_id AS songBEntryId,
                 m.next_matchup_id AS nextMatchupId,m.next_slot AS nextSlot,
-                r.round_number AS roundNumber,
+                r.round_number AS roundNumber,CAST(w.opens_at AS CHAR) AS openedAt,
                 b.tiebreaker_option AS tiebreakerOption,m.admin_tiebreaker_entry_id AS tieBreakEntryId,
                 (SELECT CASE WHEN b.seeding_size IS NOT NULL THEN assigned_seed ELSE seed_number END FROM bracket_songs WHERE bracket_song_id=m.song_a_entry_id) AS songASeed,
                 (SELECT CASE WHEN b.seeding_size IS NOT NULL THEN assigned_seed ELSE seed_number END FROM bracket_songs WHERE bracket_song_id=m.song_b_entry_id) AS songBSeed,
@@ -38,16 +38,28 @@ export async function finalizeClosedMatchups(connection,bracketId=null,weekId=nu
       for (const matchup of matchups) {
         const votesForA = Number(matchup.votesForA);
         const votesForB = Number(matchup.votesForB);
+        let policy = matchup.tiebreakerOption;
+        let timing = {};
+        if (policy === 'speed' && votesForA === votesForB) {
+          const [ballots] = await connection.execute(
+            `SELECT selected_entry_id AS selectedEntryId,TIMESTAMPDIFF(MICROSECOND,?,submitted_at) AS elapsedMicros
+             FROM votes WHERE bracket_id=? AND matchup_id=? AND submitted_at IS NOT NULL AND admin_recorded=FALSE`,
+            [matchup.openedAt,matchup.bracketId,matchup.matchupId]
+          );
+          timing = speedTie({...matchup,votesForA,votesForB},ballots);
+          policy = timing.policy;
+        }
         const winnerEntryId = resolveWinner({
           votesForA, votesForB, songAEntryId:Number(matchup.songAEntryId), songBEntryId:Number(matchup.songBEntryId),
-          tiebreakerOption:matchup.tiebreakerOption, songASeed:Number(matchup.songASeed), songBSeed:Number(matchup.songBSeed),
-          adminPick:matchup.tieBreakEntryId != null ? Number(matchup.tieBreakEntryId) : matchup.adminPick == null ? null : Number(matchup.adminPick)
+          tiebreakerOption:policy, songASeed:Number(matchup.songASeed), songBSeed:Number(matchup.songBSeed),
+          adminPick:matchup.tieBreakEntryId != null ? Number(matchup.tieBreakEntryId) : matchup.adminPick == null ? null : Number(matchup.adminPick),
+          ...timing
         });
         if (winnerEntryId === null) continue;
-        const method = decidedTieMethod({winner: winnerEntryId, votesForA, votesForB, policy: matchup.tiebreakerOption, songASeed: matchup.songASeed, songBSeed: matchup.songBSeed});
+        const method = decidedTieMethod({winner: winnerEntryId, votesForA, votesForB, policy, songASeed: matchup.songASeed, songBSeed: matchup.songBSeed});
         const [updated] = await connection.execute(
           'UPDATE matchups SET winner_entry_id=?,random_tiebreaker_vote_entry_id=?,decided_tiebreaker=? WHERE matchup_id=? AND bracket_id=? AND winner_entry_id IS NULL',
-          [winnerEntryId, matchup.tiebreakerOption==='admin_pick' && votesForA===votesForB ? winnerEntryId : randomTiebreakerVote({votesForA,votesForB,tiebreakerOption:matchup.tiebreakerOption},winnerEntryId), method, matchup.matchupId, matchup.bracketId]
+          [winnerEntryId, method==='admin_pick' ? winnerEntryId : randomTiebreakerVote({votesForA,votesForB,tiebreakerOption:policy},winnerEntryId), method, matchup.matchupId, matchup.bracketId]
         );
         if (!updated.affectedRows) continue;
 

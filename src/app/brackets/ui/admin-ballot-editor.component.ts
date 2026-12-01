@@ -53,7 +53,7 @@ import { FormsModule } from '@angular/forms';
             </div>
             <p *ngIf="!match.participants.length">No participants are assigned to this matchup.</p>
             @let canChooseMethod = match.inFinale || match.isClosed || match.winnerEntryId != null;
-            <label class="tie-choice">Resolve a tie (used only when votes are even)
+            <label class="tie-choice">Resolve a tie (zero votes use a random draw)
               <select name="tie-choice" [(ngModel)]="tiePick" [disabled]="!canChooseMethod && match.tiebreakerOption !== 'admin_pick'">
                 <option [ngValue]="null">{{ match.inFinale ? 'No tie break' : 'Use bracket setting (' + tiebreakerLabels[match.tiebreakerOption] + ')' }}</option>
                 <option value="admin_vote">Use the admin’s vote (one extra vote)</option>
@@ -102,7 +102,7 @@ export class AdminBallotEditorComponent implements OnDestroy {
   loading=false; saving=false; error=''; confirmReset=false; resetMessage='';
   tiePick:TieBreakSelection=null;
   readonly tiebreakerLabels = {
-    random: 'Random', seed: 'Higher seed', seed_low: 'Lower seed', admin_pick: 'Admin vote'
+    random: 'Random', speed: 'Speed', seed: 'Higher seed', seed_low: 'Lower seed', admin_pick: 'Admin vote'
   };
   revealing=false;
   revealedWinner='';
@@ -124,7 +124,7 @@ export class AdminBallotEditorComponent implements OnDestroy {
       if (selectedEntryId === match.songAEntryId) tally.a++;
       else if (selectedEntryId === match.songBEntryId) tally.b++;
     }
-    if (match.inFinale && tally.a === tally.b) {
+    if (match.inFinale && tally.a > 0 && tally.a === tally.b) {
       if (this.tiePick === match.songAEntryId) tally.tiebreaker = 'A';
       else if (this.tiePick === match.songBEntryId) tally.tiebreaker = 'B';
     }
@@ -144,7 +144,8 @@ export class AdminBallotEditorComponent implements OnDestroy {
       if(requestVersion !== this.requestVersion) return;
       this.data=payload;
       this.tiePick=payload.inFinale
-        ? payload.tiebreakerOption === 'admin_pick' ? 'admin_vote' : payload.tiebreakerOption
+        ? payload.tiebreakerOption === 'speed' ? null
+          : payload.tiebreakerOption === 'admin_pick' ? 'admin_vote' : payload.tiebreakerOption
         : payload.tieBreakEntryId??null;
       for(const person of payload.participants) this.picks[person.userId]=person.selectedEntryId;
     } catch(error) {if(requestVersion === this.requestVersion && !isApiCancelled(error)) this.error=error instanceof Error?error.message:'Could not load ballots.';}

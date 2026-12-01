@@ -887,12 +887,14 @@ const server = createServer(async (request, response) => {
       }
 
       const [result] = await connection.execute(
-        `INSERT INTO votes (bracket_id, matchup_id, user_id, selected_entry_id, comment, submitted_at)
-         VALUES (?, ?, ?, ?, ?, NOW())
+        `INSERT INTO votes (bracket_id, matchup_id, user_id, selected_entry_id, comment, submitted_at, admin_recorded)
+         VALUES (?, ?, ?, ?, ?, NOW(6), FALSE)
          ON DUPLICATE KEY UPDATE
+           submitted_at = CASE WHEN admin_recorded OR submitted_at IS NULL OR selected_entry_id <> VALUES(selected_entry_id)
+                               THEN VALUES(submitted_at) ELSE submitted_at END,
            selected_entry_id = VALUES(selected_entry_id),
            comment = VALUES(comment),
-           submitted_at = NOW()`,
+           admin_recorded = FALSE`,
         [matchup.bracketId, matchupId, authenticatedUser.userId, input.value.selectedEntryId, input.value.comment]
       );
       await connection.commit();
@@ -1108,7 +1110,7 @@ const server = createServer(async (request, response) => {
       if (sessions[0].pausedAt) { await connection.rollback(); send(409,{error:'This bracket is on hold. Resume it before recording votes.'}); return; }
       const [matchups] = await connection.execute(
         `SELECT m.matchup_id AS matchupId,m.song_a_entry_id AS songAEntryId,m.song_b_entry_id AS songBEntryId,
-                m.winner_entry_id AS winnerEntryId,m.random_tiebreaker_vote_entry_id AS randomVote,m.next_matchup_id AS nextMatchupId,m.next_slot AS nextSlot,
+                m.winner_entry_id AS winnerEntryId,m.random_tiebreaker_vote_entry_id AS randomVote,m.decided_tiebreaker AS tieBreakMethod,m.next_matchup_id AS nextMatchupId,m.next_slot AS nextSlot,
                 (SELECT CASE WHEN br.seeding_size IS NOT NULL THEN assigned_seed ELSE seed_number END FROM bracket_songs WHERE bracket_song_id=m.song_a_entry_id) AS songASeed,
                 (SELECT CASE WHEN br.seeding_size IS NOT NULL THEN assigned_seed ELSE seed_number END FROM bracket_songs WHERE bracket_song_id=m.song_b_entry_id) AS songBSeed,
                 r.round_number AS roundNumber,br.seeding_size AS seedingSize,
@@ -1142,9 +1144,9 @@ const server = createServer(async (request, response) => {
 
       for (let index = 0; index < ballots.length; index++) {
         await connection.execute(
-          `INSERT INTO votes (bracket_id,matchup_id,user_id,selected_entry_id,submitted_at)
-           VALUES (?,?,?,?,NOW())
-           ON DUPLICATE KEY UPDATE selected_entry_id=VALUES(selected_entry_id),submitted_at=NOW()`,
+          `INSERT INTO votes (bracket_id,matchup_id,user_id,selected_entry_id,submitted_at,admin_recorded)
+           VALUES (?,?,?,?,NOW(6),TRUE)
+           ON DUPLICATE KEY UPDATE selected_entry_id=VALUES(selected_entry_id),submitted_at=VALUES(submitted_at),admin_recorded=TRUE`,
           [bracketId, matchupId, submittedIds[index], selections[index]]);
       }
 

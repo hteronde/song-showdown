@@ -3,7 +3,7 @@ export type RandomizationMode = 'none' | 'round1' | 'each_round';
 
 export interface BracketAlbum { albumId: number; title: string; year: number | null; albumCoverUrl: string | null; }
 
-export type TiebreakerOption = 'random' | 'seed' | 'seed_low' | 'admin_pick';
+export type TiebreakerOption = 'random' | 'seed' | 'seed_low' | 'admin_pick' | 'speed';
 
 export interface BracketSong { artist?: string; reorderLocked?: boolean; position?: number; assignedSeed?: number | null; albumId?: number | null; albumCoverUrl?: string; bracketSongId?: number; seed?: number | null; title: string; category: string; album: string; year: number | null; youtubeUrl: string; spotifyUrl: string; }
 
