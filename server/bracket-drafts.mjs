@@ -19,9 +19,9 @@ export function bracketListRecord({draftSettings,...row}) {
   };
 }
 export function prepareBracketDraft(input) {
-  if(!input || typeof input!=='object' || Array.isArray(input))throw fail(400,'Enter a Title and Theme to save a draft.');
+  if(!input || typeof input!=='object' || Array.isArray(input))throw fail(400,'Enter a Theme to save a draft.');
   const title=typeof input.title==='string'?input.title.trim():'',artist=typeof input.artist==='string'?input.artist.trim():'';
-  if(!title||!artist)throw fail(400,'Title and Theme are required to save a draft.');
+  if(!artist)throw fail(400,'Theme is required to save a draft.');
   if(title.length>160||artist.length>160)throw fail(400,'Title and Theme must each be 160 characters or fewer.');
   const settings=Object.fromEntries(draftKeys.filter(key=>Object.hasOwn(input,key)).map(key=>[key,input[key]]));
   if(Array.isArray(settings.participantIds) && settings.participantIds.length)requireCommissioner(settings.participantIds,settings.participantRoles??{});

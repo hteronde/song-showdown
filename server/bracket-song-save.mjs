@@ -32,8 +32,8 @@ export async function saveBracketSongs(connection, { bracketId, familyId, userId
     if (!rows.length) throw Object.assign(new Error('Bracket not found.'),{status:404});
     bracket = rows[0];
   } else {
-    if (!String(input.title||'').trim() || !String(input.artist||'').trim()) throw new Error('Enter the bracket title and artist before saving songs.');
-    const [created] = await connection.execute("INSERT INTO brackets (family_id,created_by_user_id,title,artist,status) VALUES (?,?,?,?,'draft')",[familyId,userId,input.title.trim(),input.artist.trim()]);
+    if (!String(input.artist||'').trim() || String(input.title??'').trim().length>160 || String(input.artist??'').trim().length>160) throw new Error('Enter a Theme before saving songs. Title and Theme can each be up to 160 characters.');
+    const [created] = await connection.execute("INSERT INTO brackets (family_id,created_by_user_id,title,artist,status) VALUES (?,?,?,?,'draft')",[familyId,userId,String(input.title??'').trim(),String(input.artist).trim()]);
     bracketId = created.insertId;
     bracket = { artist: input.artist.trim(), start_at: null };
   }

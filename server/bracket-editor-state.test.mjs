@@ -12,7 +12,7 @@ test('settings validation preserves required fields and trimmed song counts', ()
   const valid = {title:'Radiohead',artist:'Radiohead',startAt:'2026-11-07T12:00',participantIds:[1],songList:' A \n\n B\r\nC\nD ',songCount:4};
   assert.deepEqual(settings.validateBracketSettings(valid), {});
   assert.equal(settings.enteredSongCount(valid.songList), 4);
-  assert.deepEqual(Object.keys(settings.validateBracketSettings({...valid,title:' ',artist:'',startAt:'',participantIds:[],songList:''})), ['title','artist','startAt','participants','songList']);
+  assert.deepEqual(Object.keys(settings.validateBracketSettings({...valid,title:' ',artist:'',startAt:'',participantIds:[],songList:''})), ['artist','startAt','participants','songList']);
 });
 test('seed validation preserves missing assignment and group capacity errors', () => {
   assert.equal(songs.seedAssignmentError([{assignedSeed:null}],false,4,2),'');

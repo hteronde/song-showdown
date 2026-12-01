@@ -11,7 +11,7 @@ export async function saveBracketParticipants(c,{bracketId,familyId,userId,input
     if(!brackets.length)throw fail(404,'Bracket not found.');
   }else{
     const title=String(input.title??'').trim(),theme=String(input.artist??'').trim();
-    if(!title||!theme||title.length>160||theme.length>160)throw fail(400,'Enter a Title and Theme before saving participants.');
+    if(!theme||title.length>160||theme.length>160)throw fail(400,'Enter a Theme before saving participants. Title and Theme can each be up to 160 characters.');
     const [created]=await c.execute("INSERT INTO brackets (family_id,created_by_user_id,title,artist,status) VALUES (?,?,?,?,'draft')",[familyId,userId,title,theme]);bracketId=Number(created.insertId);
   }
   const invitationChanges=await validateInvitationChanges(c,bracketId,ids,input.invitationChanges);

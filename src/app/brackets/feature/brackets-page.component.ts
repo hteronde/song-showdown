@@ -1,3 +1,4 @@
+import { bracketDisplayName } from '../state/bracket-display-name';
 import { SessionDateFieldsComponent } from '../ui/session-date-fields.component';
 import { ResumeBracketDialogComponent } from '../ui/resume-bracket-dialog.component';
 import { BracketEmailComposerComponent } from '../ui/bracket-email-composer.component';
@@ -20,6 +21,7 @@ import { SessionPlaylist, BracketSession, BracketSessionsData, BracketInput, Bra
     templateUrl: './brackets-page.component.html', styleUrls: ['./brackets-page.component.css']
 })
 export class BracketsPageComponent implements OnInit, OnDestroy {
+    readonly bracketDisplayName = bracketDisplayName;
     constructor(private readonly authApi: AuthApiService, private readonly route: ActivatedRoute, private readonly router: Router, private readonly location: Location, private readonly bracketsApi: BracketsApiService, private readonly changeDetector: ChangeDetectorRef) { }
     brackets: BracketRecord[] = [];
     members: BracketParticipant[] = [];
@@ -1058,8 +1060,8 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         this.success = '';
         this.showValidationErrors = false;
         this.fieldErrors = {};
-        if (!this.title.trim() || !this.artist.trim()) {
-            this.error = 'Title and Theme are required to save a draft.';
+        if (!this.artist.trim()) {
+            this.error = 'Theme is required to save a draft.';
             return;
         }
         if(this.participantIds.length && !this.participantIds.some(id=>this.participantRoles[id]==='commissioner')) {

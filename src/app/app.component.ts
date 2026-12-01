@@ -1,3 +1,4 @@
+import { bracketDisplayName } from './brackets/state/bracket-display-name';
 import { apiSession } from './shared/data-access/api-client';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, OnDestroy } from '@angular/core';
@@ -16,6 +17,7 @@ import { UserBracketLink, UserBracketsApiService } from './brackets/data-access/
   templateUrl: './app.component.html'
 })
 export class AppComponent implements OnDestroy {
+    readonly bracketDisplayName = bracketDisplayName;
   constructor(private readonly authApi: AuthApiService, private readonly changeDetector: ChangeDetectorRef, private readonly router: Router, private readonly userBracketsApi: UserBracketsApiService) {
     this.removeSessionListener = apiSession.onExpired(() => {
       this.clearSignedInState();
@@ -86,7 +88,7 @@ export class AppComponent implements OnDestroy {
   }
 
   get pageTitle(): string {
-    if (this.activeBracketId) return this.userBrackets.find(bracket => bracket.bracketId === this.activeBracketId)?.title ?? 'Bracket';
+    if (this.activeBracketId) return bracketDisplayName(this.userBrackets.find(bracket => bracket.bracketId === this.activeBracketId));
     return ({ home: 'Home', history: 'History', familyMembers: 'Family members', songs: 'Songs', playlists: 'Playlists', brackets: 'Brackets' } as const)[this.activePage];
   }
 

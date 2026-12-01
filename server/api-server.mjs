@@ -593,6 +593,7 @@ const server = createServer(async (request, response) => {
       }
       if (['POST','PUT'].includes(request.method) && (url.pathname === '/api/admin/brackets' || /^\/api\/admin\/brackets\/\d+$/.test(url.pathname))) {
         const input = await readJson(request), isUpdate = request.method === 'PUT';
+        const title = String(input.title ?? '').trim();
         const logoUrl = input.logoUrl == null ? null : typeof input.logoUrl === 'string' ? input.logoUrl.trim() || null : false;
         if (logoUrl === false || (logoUrl && (logoUrl.length > 2048 || !/^https?:\/\/[^\s]+$/i.test(logoUrl)))) {send(400,{error:'Enter a valid HTTP or HTTPS logo URL.'});return;}
         const tiebreakerOption = input.tiebreakerOption ?? 'admin_pick';
@@ -617,8 +618,8 @@ const server = createServer(async (request, response) => {
         try { seeds = assignSongSeeds(songDetails ?? titles.map(() => ({}))); }
         catch (error) { if(!id){send(400,{error:error.message});return;}seedError=error; }
         const participants = Array.isArray(input.participantIds) ? [...new Set(input.participantIds.map(Number))] : [];
-        if (!String(input.title||'').trim() || !String(input.artist||'').trim() || !allowedCounts.includes(count) || titles.length!==count || new Set(titles.map(s=>s.toLocaleLowerCase())).size!==count || ![2,4,8].includes(sessionSize) || (duration!==null && (!Number.isInteger(duration) || duration<1)) || !participants.length || !input.startAt) {
-          send(400,{error:'Fill in the title, artist, start date, session settings, participants, and exactly the selected number of unique songs.'}); return;
+        if (title.length>160 || !String(input.artist||'').trim() || String(input.artist).trim().length>160 || !allowedCounts.includes(count) || titles.length!==count || new Set(titles.map(s=>s.toLocaleLowerCase())).size!==count || ![2,4,8].includes(sessionSize) || (duration!==null && (!Number.isInteger(duration) || duration<1)) || !participants.length || !input.startAt) {
+          send(400,{error:'Fill in the theme, start date, session settings, participants, and exactly the selected number of unique songs. Title and Theme can each be up to 160 characters.'}); return;
         }
         const connection=await pool.getConnection();
         try {
@@ -637,7 +638,7 @@ const server = createServer(async (request, response) => {
             for(const entry of existingEntries)existingSongIds.set(Number(entry.bracket_song_id),Number(entry.song_id));
             seedingSize ??= input.seedingSize === null ? null : exists[0].seeding_size;
             try {validateSeedTiebreaker(tiebreakerOption,seedingSize);validateAssignedSeeds(songDetails??[],seedingSize,count);}catch(error){await connection.rollback();send(400,{error:error.message});return;}
-            const liveInput={...input,seedingSize,...(finalePlan??{}),titles,participantIds:participants,tiebreakerOption,anonymous:anonymous??!!exists[0].anonymous,randomizationMode:randomizationMode??exists[0].randomization_mode,sessionDurationMinutes:duration};
+            const liveInput={...input,title,seedingSize,...(finalePlan??{}),titles,participantIds:participants,tiebreakerOption,anonymous:anonymous??!!exists[0].anonymous,randomizationMode:randomizationMode??exists[0].randomization_mode,sessionDurationMinutes:duration};
             const unchangedLegacySeeds=songDetails?.every(song=>{const entry=existingEntries.find(entry=>Number(entry.bracket_song_id)===song.bracketSongId);return entry && (song.seed==null || Number(song.seed)===Number(entry.seed_number));});
             if(canPreserveBracketStructure(exists[0],existingEntries,liveInput)) {
               if(unchangedLegacySeeds)seeds=existingEntries.map(entry=>Number(entry.seed_number));
@@ -666,11 +667,11 @@ const server = createServer(async (request, response) => {
             await connection.execute('DELETE FROM bracket_rounds WHERE bracket_id=?',[id]);
             await connection.execute('DELETE FROM bracket_songs WHERE bracket_id=?',[id]);
             // Preserve invitation responses when rebuilding tournament structure.
-            await connection.execute('UPDATE brackets SET paused_at=NULL,status=\'active\',title=?,artist=?,start_at=?,songs_per_session=?,session_duration_minutes=?,tiebreaker_option=?,anonymous=?,randomization_mode=? WHERE bracket_id=?',[String(input.title).trim(),String(input.artist).trim(),new Date(input.startAt),sessionSize,duration,tiebreakerOption,anonymous??!!exists[0].anonymous,randomizationMode??exists[0].randomization_mode,id]);
+            await connection.execute('UPDATE brackets SET paused_at=NULL,status=\'active\',title=?,artist=?,start_at=?,songs_per_session=?,session_duration_minutes=?,tiebreaker_option=?,anonymous=?,randomization_mode=? WHERE bracket_id=?',[title,String(input.artist).trim(),new Date(input.startAt),sessionSize,duration,tiebreakerOption,anonymous??!!exists[0].anonymous,randomizationMode??exists[0].randomization_mode,id]);
           } else {
             seedingSize ??= null;
             try {validateSeedTiebreaker(tiebreakerOption,seedingSize);validateAssignedSeeds(songDetails??[],seedingSize,count);}catch(error){await connection.rollback();send(400,{error:error.message});return;}
-            const [res]=await connection.execute("INSERT INTO brackets (family_id,created_by_user_id,title,artist,start_at,songs_per_session,session_duration_minutes,tiebreaker_option,anonymous,randomization_mode,status) VALUES (?,?,?,?,?,?,?,?,?,?,'active')",[familyId,authenticatedUser.userId,String(input.title).trim(),String(input.artist).trim(),new Date(input.startAt),sessionSize,duration,tiebreakerOption,anonymous??false,randomizationMode??'none']);
+            const [res]=await connection.execute("INSERT INTO brackets (family_id,created_by_user_id,title,artist,start_at,songs_per_session,session_duration_minutes,tiebreaker_option,anonymous,randomization_mode,status) VALUES (?,?,?,?,?,?,?,?,?,?,'active')",[familyId,authenticatedUser.userId,title,String(input.artist).trim(),new Date(input.startAt),sessionSize,duration,tiebreakerOption,anonymous??false,randomizationMode??'none']);
             id=res.insertId;
           }
           await saveAutomaticEmailSetting(connection,id,input.automaticEmailsDisabled);

@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bracketListRecord,prepareBracketDraft,restoreBracketDraft,saveBracketDraft,saveUndrawnBracketRandomization,saveDraftSessionSettings} from './bracket-drafts.mjs';
-test('drafts require only title and theme, allow unfinished fields, and ignore control fields',()=>{
+test('drafts require only the theme, allow unfinished fields, and ignore control fields',()=>{
  assert.deepEqual(prepareBracketDraft({title:'  A bracket ',artist:' Rock ',status:'complete',familyId:9,songCount:32,songs:[],participantIds:[],startAt:null,finaleAt:'2027-01-01',finaleStartRound:null,seedingSize:8}),{title:'A bracket',artist:'Rock',settings:{songCount:32,songs:[],participantIds:[],startAt:null,finaleAt:'2027-01-01',finaleStartRound:null,seedingSize:8}});
- for(const input of [null,{},[],{title:'A',artist:''},{title:'',artist:'B'},{title:'a'.repeat(161),artist:'B'}])assert.throws(()=>prepareBracketDraft(input));
+ assert.deepEqual(prepareBracketDraft({title:'  ',artist:'Rock'}),{title:'',artist:'Rock',settings:{}});
+ assert.deepEqual(prepareBracketDraft({artist:'Rock'}),{title:'',artist:'Rock',settings:{}});
+ for(const input of [null,{},[],{title:'A',artist:''},{title:'a'.repeat(161),artist:'B'}])assert.throws(()=>prepareBracketDraft(input));
 });
 test('draft restoration keeps the latest song metadata while recovering unfinished seeds',()=>{
  const songs=[{bracketSongId:1,title:'Renamed song',assignedSeed:1},{bracketSongId:3,title:'New song',assignedSeed:null}];

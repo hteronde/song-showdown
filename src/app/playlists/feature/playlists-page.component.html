@@ -10,7 +10,7 @@
     <form class="admin-form playlist-admin-form" (ngSubmit)="savePlaylist()">
       <label>Bracket
         <select name="bracketId" [(ngModel)]="draft.bracketId" (ngModelChange)="onBracketChange()" required>
-          <option *ngFor="let bracket of brackets" [ngValue]="bracket.bracketId">{{ bracket.title }} — {{ bracket.artist }}</option>
+          <option *ngFor="let bracket of brackets" [ngValue]="bracket.bracketId">{{ bracketDisplayName(bracket) }}</option>
         </select>
       </label>
       <label>Playlist applies to
@@ -28,7 +28,7 @@
   <section class="admin-panel admin-table-panel" *ngIf="pageMode === 'list'">
     <div class="admin-panel-heading"><div><span class="stat-label">SHARED WITH BRACKET MEMBERS</span><h3>Playlist links</h3></div></div>
     <div class="admin-empty" *ngIf="!loading && !playlists.length && !error">No playlists added yet.</div>
-    <div class="admin-table-wrap" *ngIf="playlists.length"><table class="admin-table playlist-table"><thead><tr><th>Name</th><th>Bracket</th><th>Scope</th><th>Spotify link</th><th>Actions</th></tr></thead><tbody><tr *ngFor="let playlist of playlists"><td>{{ playlist.playlistName }}</td><td>{{ playlist.bracketTitle }} — {{ playlist.bracketArtist }}</td><td>{{ playlist.weekNumber === null ? 'Entire bracket' : 'Week ' + playlist.weekNumber }}</td><td><a [href]="playlist.playlistUrl" target="_blank" rel="noopener noreferrer">Open ↗</a></td><td class="admin-row-actions"><button type="button" (click)="edit(playlist)">Edit</button><button type="button" class="danger-action" (click)="deletePlaylist(playlist)">Delete</button></td></tr></tbody></table></div>
+    <div class="admin-table-wrap" *ngIf="playlists.length"><table class="admin-table playlist-table"><thead><tr><th>Name</th><th>Bracket</th><th>Scope</th><th>Spotify link</th><th>Actions</th></tr></thead><tbody><tr *ngFor="let playlist of playlists"><td>{{ playlist.playlistName }}</td><td>{{ bracketDisplayName({title: playlist.bracketTitle, artist: playlist.bracketArtist}) }}</td><td>{{ playlist.weekNumber === null ? 'Entire bracket' : 'Week ' + playlist.weekNumber }}</td><td><a [href]="playlist.playlistUrl" target="_blank" rel="noopener noreferrer">Open ↗</a></td><td class="admin-row-actions"><button type="button" (click)="edit(playlist)">Edit</button><button type="button" class="danger-action" (click)="deletePlaylist(playlist)">Delete</button></td></tr></tbody></table></div>
   </section>
   <footer class="page-footer" *ngIf="pageMode === 'list'"><span>BRACKET PLAYLISTS <b>✳</b></span><span>{{ playlists.length }} SHOWN</span></footer>
 </div>

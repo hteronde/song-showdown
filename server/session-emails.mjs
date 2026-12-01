@@ -6,8 +6,8 @@ import {readyRoundSql} from './round-randomization.mjs';
 export function sessionEmail(row,appUrl) {
   if(row.eventType==='winner') {
     const historyLink=new URL(`/history/${row.bracketId}`,appUrl).href;
-    return {to:row.email,subject:`${row.title}: We have a winner!`,
-      text:`The winner of ${row.title} is “${row.winnerTitle}” by ${row.winnerArtist}!\n\nThank you for participating in this bracket and making The Song Showdown part of your time with friends and family. We hope you enjoyed the matchups!\n\nView the completed bracket and its results on the history page:\n${historyLink}`};
+    return {to:row.email,subject:`${row.title?.trim() || row.artist}: We have a winner!`,
+      text:`The winner of ${row.title?.trim() || row.artist} is “${row.winnerTitle}” by ${row.winnerArtist}!\n\nThank you for participating in this bracket and making The Song Showdown part of your time with friends and family. We hope you enjoyed the matchups!\n\nView the completed bracket and its results on the history page:\n${historyLink}`};
   }
   const session=`Session ${row.weekNumber} (${row.roundName})`;
   const link=new URL(`/brackets/${row.bracketId}`,appUrl).href;
@@ -22,8 +22,8 @@ export function sessionEmail(row,appUrl) {
   const text=row.eventType==='start'
     ? `${previous}${session} begins now!\n\n${deadline ? `You have until ${deadline} (Central time / America/Chicago) to vote.` : 'This session has no fixed deadline. It closes once every participating member has voted on every matchup. Please cast your votes.'}`
     : closing;
-  return {to:row.email,subject:lastOnlineEnd ? 'Our final online week has come to an end!' : `${row.title}: ${session} ${row.eventType==='start'?'begins now':'has ended'}`,
-    text:`${row.title}\nTheme: ${row.artist}\n\n${text}\n\nOpen the bracket:\n${link}`};
+  return {to:row.email,subject:lastOnlineEnd ? 'Our final online week has come to an end!' : `${row.title?.trim() || row.artist}: ${session} ${row.eventType==='start'?'begins now':'has ended'}`,
+    text:`${row.title?.trim() || row.artist}\n${row.title?.trim() ? `Theme: ${row.artist}\n` : ''}\n${text}\n\nOpen the bracket:\n${link}`};
 }
 
 const finaleRound="COALESCE(b.finale_start_round,(SELECT f.start_round_number FROM bracket_finale_sessions f WHERE f.bracket_id=b.bracket_id))";

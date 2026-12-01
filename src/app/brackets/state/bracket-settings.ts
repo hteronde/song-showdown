@@ -14,7 +14,7 @@ export function enteredSongCount(songList: string): number {
 
 export function validateBracketSettings(input: BracketValidationInput): BracketFieldErrors {
   return {
-    ...(!input.title.trim() ? { title: 'Title is required.' } : {}),
+    ...(input.title.trim().length > 160 ? { title: 'Title must be 160 characters or fewer.' } : {}),
     ...(!input.artist.trim() ? { artist: 'Theme is required.' } : {}),
     ...(!input.startAt ? { startAt: 'Start date and time is required.' } : {}),
     ...(!input.participantIds.length ? { participants: 'Select at least one participant.' } : {}),

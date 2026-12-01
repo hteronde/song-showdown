@@ -1,3 +1,4 @@
+import { bracketDisplayName } from '../../brackets/state/bracket-display-name';
 import { analysisVotes, AnalysisVote, appendWinnerRound, AnalysisRound, BracketAnalysisComponent, BracketView, BracketViewToggleComponent } from '../../brackets/ui/bracket-analysis.component';
 import { bracketRoundLabel, mirrorBracketRounds, positionalBracketLinks, scrollBracket, syncBracketScroll } from '../../brackets/ui/bracket-layout';
 import { apiErrorMessage } from '../../shared/data-access/api-client';
@@ -21,6 +22,7 @@ import { HistoryApiService } from '../data-access/history-api.service';
     styleUrls: ['./history-page.component.css', '../../brackets/ui/bracket-layout.css', '../../brackets/ui/bracket-connectors.css']
 })
 export class HistoryPageComponent implements OnInit, OnDestroy {
+    readonly bracketDisplayName = bracketDisplayName;
     constructor(private readonly historyApi: HistoryApiService, private readonly authApi: AuthApiService, private readonly changeDetector: ChangeDetectorRef, private readonly route: ActivatedRoute, private readonly router: Router) { }
     matchVotes(match: PastMatch, entryId: number): number {
         const reported = entryId === match.leftEntryId ? match.reportedVoteCountA : match.reportedVoteCountB;

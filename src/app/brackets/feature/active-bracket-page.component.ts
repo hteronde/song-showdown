@@ -1,3 +1,4 @@
+import { bracketDisplayName } from '../state/bracket-display-name';
 import { bracketRoundLabel, mirrorBracketRounds, positionalBracketLinks, scrollBracket, syncBracketScroll } from '../ui/bracket-layout';
 import {SessionDateFieldsComponent,EditableSessionRow} from '../ui/session-date-fields.component';
 import {sessionEditorRows,sessionSchedulePayload,sessionDateInput} from './session-schedule';
@@ -33,6 +34,7 @@ interface RevealedRound {
     styleUrls: ['./active-bracket-page.component.css', '../ui/bracket-layout.css', '../ui/bracket-connectors.css']
 })
 export class ActiveBracketPageComponent implements OnInit, OnDestroy {
+    readonly bracketDisplayName = bracketDisplayName;
     constructor(private readonly route: ActivatedRoute, private readonly router: Router, private readonly api: ActiveBracketApiService, private readonly authApi: AuthApiService, private readonly changeDetector: ChangeDetectorRef) { }
     private readonly voteDrafts = new VoteDrafts();
     private readonly requests = new BracketRequests();
@@ -117,7 +119,7 @@ export class ActiveBracketPageComponent implements OnInit, OnDestroy {
     }
     @ViewChild(BracketEmailComposerComponent) emailComposer?:BracketEmailComposerComponent;
     openWriteEmail():void {
-        if(this.isAdmin && this.data)void this.emailComposer?.open(this.data.bracket.bracketId,this.data.bracket.title);
+        if(this.isAdmin && this.data)void this.emailComposer?.open(this.data.bracket.bracketId,bracketDisplayName(this.data.bracket));
     }
     emailSent(message:string):void {this.notice=message;this.toastMessage.emit(message);}
     @ViewChild('matchupDetailsDialog')

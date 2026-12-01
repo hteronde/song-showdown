@@ -1,3 +1,4 @@
+import { bracketDisplayName } from '../state/bracket-display-name';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
@@ -21,8 +22,8 @@ interface Invitation {
     <p *ngIf="error" role="alert">{{ error }}</p>
     <section class="invitation" *ngIf="invitation && !showBracket">
       <p class="eyebrow">SONG SHOWDOWN · BRACKET INVITATION</p>
-      <h1 [title]="'You’re invited to ' + invitation.title">You're invited to {{ invitation.title }}</h1>
-      <p><strong>Theme:</strong> {{ invitation.artist }}</p>
+      <h1 [title]="'You’re invited to ' + bracketDisplayName(invitation)">You're invited to {{ bracketDisplayName(invitation) }}</h1>
+      <p *ngIf="invitation.title.trim()"><strong>Theme:</strong> {{ invitation.artist }}</p>
       <p><strong>Starts:</strong> {{ invitation.startAt | date:'fullDate' }} at {{ invitation.startAt | date:'shortTime' }} (your local time)</p>
       <ng-container *ngIf="invitation.invitationStatus === 'pending'">
         <p>Accept to join this bracket. Songs, matchups, and other bracket details stay hidden until you accept.</p>
@@ -42,6 +43,7 @@ interface Invitation {
   styles: [`:host{display:block}.invitation{max-width:720px;margin:48px auto;padding:36px;background:#fffdf7;border:1px solid #deddd3;border-radius:16px}.eyebrow{font-size:12px;letter-spacing:2px}h1{font-size:32px;line-height:1.2}.actions{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}button{padding:12px 20px;border-radius:8px;background:#293f32;color:white;border:1px solid #293f32;cursor:pointer}.secondary{background:transparent;color:#293f32}button:disabled{opacity:.6;cursor:wait}`]
 })
 export class BracketInvitationPageComponent implements OnInit, OnDestroy {
+    readonly bracketDisplayName = bracketDisplayName;
   @Output() toastMessage = new EventEmitter<string>();
   invitation: Invitation | null = null;
   loading = true;

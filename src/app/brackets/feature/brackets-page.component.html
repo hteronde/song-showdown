@@ -8,11 +8,11 @@
 
   <article class="form-card" *ngIf="formOpen">
     <p class="hint">Commissioner changes save while the bracket is active. Existing votes are kept unless you explicitly confirm a tournament rebuild.</p>
-    <div class="form-head"><h2>{{ editingId ? 'Edit bracket' : 'Create bracket' }}</h2><div class="actions"><button class="cancel" type="button" *ngIf="editingId" (click)="emailComposer.open(editingId, title)" [disabled]="saving || sessionsSaving" aria-haspopup="dialog">Write Email</button><button class="cancel" type="button" *ngIf="editingId && isSuper" (click)="duplicateCurrentBracket()" [disabled]="duplicatingId != null || saving || sessionsSaving">{{ duplicatingId === editingId ? 'Duplicating…' : 'Duplicate' }}</button><button class="cancel" type="button" *ngIf="canSaveDraft" (click)="saveAsDraft()" [disabled]="saving || sessionsSaving" title="Save your unfinished bracket">{{ savingDraft ? 'Saving draft…' : 'Save as draft' }}</button><button class="cancel" type="button" (click)="closeForm()" [disabled]="saving || sessionsSaving">Close</button></div></div>
+    <div class="form-head"><h2>{{ editingId ? 'Edit bracket' : 'Create bracket' }}</h2><div class="actions"><button class="cancel" type="button" *ngIf="editingId" (click)="emailComposer.open(editingId, bracketDisplayName({title, artist}))" [disabled]="saving || sessionsSaving" aria-haspopup="dialog">Write Email</button><button class="cancel" type="button" *ngIf="editingId && isSuper" (click)="duplicateCurrentBracket()" [disabled]="duplicatingId != null || saving || sessionsSaving">{{ duplicatingId === editingId ? 'Duplicating…' : 'Duplicate' }}</button><button class="cancel" type="button" *ngIf="canSaveDraft" (click)="saveAsDraft()" [disabled]="saving || sessionsSaving" title="Save your unfinished bracket">{{ savingDraft ? 'Saving draft…' : 'Save as draft' }}</button><button class="cancel" type="button" (click)="closeForm()" [disabled]="saving || sessionsSaving">Close</button></div></div>
     <div class="form-grid">
       <div class="field">
-        <label for="bracket-title">Title <span aria-hidden="true">*</span></label>
-        <input id="bracket-title" name="title" [(ngModel)]="title" (ngModelChange)="refreshFieldErrors()" [class.invalid-control]="!!fieldErrors.title" [attr.aria-invalid]="!!fieldErrors.title" aria-describedby="title-error" placeholder="Album or bracket title" required>
+        <label for="bracket-title">Title (optional)</label>
+        <input id="bracket-title" name="title" [(ngModel)]="title" (ngModelChange)="refreshFieldErrors()" [class.invalid-control]="!!fieldErrors.title" [attr.aria-invalid]="!!fieldErrors.title" aria-describedby="title-error" placeholder="Defaults to the theme" maxlength="160">
         <p class="field-error" id="title-error" *ngIf="fieldErrors.title" role="alert">{{ fieldErrors.title }}</p>
       </div>
       <div class="field">
@@ -347,7 +347,7 @@
     </section>
       <div class="session-date-actions"><button class="save" type="button" *ngIf="sessions.length" (click)="saveSessionDates()" [disabled]="sessionsSaving || saving || !canSaveSessionDates">{{ sessionsSaving ? 'Saving…' : 'Save session dates' }}</button><button class="cancel" type="button" (click)="closeSessionSettings()" [disabled]="sessionsSaving || saving">Close</button></div>
     </dialog>
-    <p class="hint" *ngIf="canSaveDraft">Save as draft only requires Title and Theme. You can finish the remaining fields later.</p>
+    <p class="hint" *ngIf="canSaveDraft">Save as draft only requires a Theme. You can finish the remaining fields later.</p>
     <div class="footer"><button class="save" type="button" (click)="save()" aria-haspopup="dialog" aria-controls="submit-bracket-dialog" [disabled]="saving || sessionsSaving">{{ saving && !savingDraft ? 'Saving…' : editingId ? 'Save changes' : 'Create bracket' }}</button><button class="cancel" type="button" *ngIf="canSaveDraft" (click)="saveAsDraft()" [disabled]="saving || sessionsSaving" title="Save your unfinished bracket">{{ savingDraft ? 'Saving draft…' : 'Save as draft' }}</button><button class="cancel" type="button" (click)="closeForm()" [disabled]="saving || sessionsSaving">Cancel</button></div>
   </article>
 
@@ -357,10 +357,10 @@
     <article class="card" *ngFor="let bracket of brackets">
       <div class="bracket-list-info">
         <a *ngIf="bracket.logoUrl && !failedBracketLogos.has(bracket.logoUrl)" class="bracket-list-logo"
-          [routerLink]="['/manage/brackets', bracket.bracketId, 'edit']" [attr.aria-label]="'Edit ' + bracket.title">
+          [routerLink]="['/manage/brackets', bracket.bracketId, 'edit']" [attr.aria-label]="'Edit ' + bracketDisplayName(bracket)">
           <img [src]="bracket.logoUrl" alt="" loading="lazy" referrerpolicy="no-referrer" (error)="failedBracketLogos.add(bracket.logoUrl!)">
         </a>
-        <div><h2><a [routerLink]="['/manage/brackets', bracket.bracketId, 'edit']">{{ bracket.title }}</a></h2><div class="muted">{{ bracket.artist }} · {{ bracket.songCount }} songs · {{ bracket.pausedAt ? 'on hold' : bracket.status }}<span *ngIf="bracket.startAt && bracket.status !== 'complete'"> · starts {{ bracket.startAt | date:'medium' }}</span></div><div class="muted">Tiebreaker option: {{ tiebreakerLabels[bracket.tiebreakerOption] }}</div></div>
+        <div><h2><a [routerLink]="['/manage/brackets', bracket.bracketId, 'edit']">{{ bracketDisplayName(bracket) }}</a></h2><div class="muted"><ng-container *ngIf="bracket.title.trim()">{{ bracket.artist }} · </ng-container>{{ bracket.songCount }} songs · {{ bracket.pausedAt ? 'on hold' : bracket.status }}<span *ngIf="bracket.startAt && bracket.status !== 'complete'"> · starts {{ bracket.startAt | date:'medium' }}</span></div><div class="muted">Tiebreaker option: {{ tiebreakerLabels[bracket.tiebreakerOption] }}</div></div>
       </div>
       <div class="actions"><button *ngIf="bracket.status === 'active'" [disabled]="pauseSavingId === bracket.bracketId" (click)="togglePaused(bracket)">{{ pauseSavingId === bracket.bracketId ? 'Saving…' : bracket.pausedAt ? 'Resume' : 'Pause' }}</button><button (click)="edit(bracket)">Edit</button><button *ngIf="isSuper" (click)="duplicateBracket(bracket)" [disabled]="duplicatingId != null">{{ duplicatingId === bracket.bracketId ? 'Duplicating…' : 'Duplicate' }}</button><button *ngIf="isSuper" (click)="remove(bracket)" aria-haspopup="dialog" aria-controls="delete-bracket-dialog" [disabled]="deletingBracketIds.has(bracket.bracketId)">{{ deletingBracketIds.has(bracket.bracketId) ? 'Deleting…' : 'Delete' }}</button></div></article>
   </div>
@@ -371,7 +371,7 @@
   <h3 id="submit-bracket-title">Submit this bracket?</h3>
   <p id="submit-bracket-description" *ngIf="editingStatus !== 'complete'">Submitting will set this bracket to active and invite the selected participants to join.</p>
   <p id="submit-bracket-description" *ngIf="editingStatus === 'complete'">Submitting will save changes to this completed bracket and invite any newly selected participants. The bracket will remain complete.</p>
-  <p><strong>{{ title }}</strong><br>Theme: {{ artist }}<br>Starts: {{ startAt | date:'medium' }}<br>{{ participantIds.length }} {{ participantIds.length === 1 ? 'participant selected' : 'participants selected' }}</p>
+  <p><strong>{{ bracketDisplayName({title, artist}) }}</strong><ng-container *ngIf="title.trim()"><br>Theme: {{ artist }}</ng-container><br>Starts: {{ startAt | date:'medium' }}<br>{{ participantIds.length }} {{ participantIds.length === 1 ? 'participant selected' : 'participants selected' }}</p>
   <p>Invitations include the theme, start date, and a link to accept or decline. Participants must accept before viewing bracket details. Invitations already sent will not be sent again.</p>
   <div class="song-modal-actions">
     <button class="add-song" type="button" (click)="confirmBracketSubmission()" [disabled]="saving || sessionsSaving">Confirm and submit</button>
@@ -389,7 +389,7 @@
 <dialog #deleteBracketDialog id="delete-bracket-dialog" class="song-dialog delete-bracket-dialog" aria-labelledby="delete-bracket-title" aria-describedby="delete-bracket-description" (cancel)="deletingBracket ? $event.preventDefault() : cancelBracketDeletion()">
   <span class="stat-label">CONFIRM DELETION</span>
   <h3 id="delete-bracket-title">Delete this bracket?</h3>
-  <p id="delete-bracket-description">Are you sure you wish to permanently delete <strong>{{ bracketToDelete?.title }}</strong>?</p>
+  <p id="delete-bracket-description">Are you sure you wish to permanently delete <strong>{{ bracketDisplayName(bracketToDelete) }}</strong>?</p>
   <p>This also deletes all votes, matchup results, sessions, participant invitations, and songs belonging only to this bracket. Songs used by another bracket are kept. This cannot be undone.</p>
   <p *ngIf="deleteError" class="error" role="alert">{{ deleteError }}</p>
   <div class="song-modal-actions">

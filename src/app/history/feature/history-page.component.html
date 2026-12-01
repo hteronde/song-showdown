@@ -7,13 +7,13 @@
   <section class="history-list" *ngIf="!isBracketDetailOpen">
     <article class="history-card" *ngFor="let bracket of historyBrackets">
       <div class="history-card-top">
-        <a class="history-logo-link" [routerLink]="['/history', bracket.bracketId]" [attr.aria-label]="'View ' + bracket.title">
+        <a class="history-logo-link" [routerLink]="['/history', bracket.bracketId]" [attr.aria-label]="'View ' + bracketDisplayName(bracket)">
           <img class="history-bracket-logo" *ngIf="bracket.logoUrl && !failedAlbumCovers.has(bracket.logoUrl!)" [src]="bracket.logoUrl" alt="" loading="lazy" referrerpolicy="no-referrer" (error)="albumCoverFailed(bracket.logoUrl!)">
           <div class="history-band-icon" *ngIf="!bracket.logoUrl || failedAlbumCovers.has(bracket.logoUrl!)" [class.beatles-icon]="bracket.artist === 'The Beatles'" [class.cake-icon]="bracket.artist === 'Cake'">{{ bracket.artist === 'The Beatles' ? '♫' : (bracket.artist | slice:0:2 | uppercase) }}</div>
         </a>
         <div class="history-card-title">
-          <span>{{ bracket.artist | uppercase }}</span>
-          <strong><a class="history-title-link" [routerLink]="['/history', bracket.bracketId]">{{ bracket.title }}</a></strong>
+          <span *ngIf="bracket.title.trim()">{{ bracket.artist | uppercase }}</span>
+          <strong><a class="history-title-link" [routerLink]="['/history', bracket.bracketId]">{{ bracketDisplayName(bracket) }}</a></strong>
           <small>{{ bracket.bracketYear ? bracket.bracketYear + ' · ' : '' }}{{ bracket.songCount }} songs · {{ bracket.roundCount }} rounds · {{ bracket.status | uppercase }}</small>
         </div>
         <span class="archive-status" [class.complete]="bracket.status === 'complete'"><i></i> {{ bracket.status | uppercase }}</span>

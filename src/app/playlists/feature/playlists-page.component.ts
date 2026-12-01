@@ -1,3 +1,4 @@
+import { bracketDisplayName } from '../../brackets/state/bracket-display-name';
 import { apiErrorMessage } from '../../shared/data-access/api-client';
 import {ActivatedRoute,Router} from '@angular/router';
 import {Subscription} from 'rxjs';
@@ -14,6 +15,7 @@ import { PlaylistsApiService } from '../data-access/playlists-api.service';
   templateUrl: './playlists-page.component.html'
 })
 export class PlaylistsPageComponent implements OnInit, OnDestroy {
+    readonly bracketDisplayName = bracketDisplayName;
   constructor(private readonly route:ActivatedRoute,private readonly router:Router,private readonly changeDetector:ChangeDetectorRef,private readonly playlistsApi: PlaylistsApiService) {}
 
   playlists: PlaylistRecord[] = [];

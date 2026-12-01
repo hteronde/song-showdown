@@ -671,6 +671,23 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       const [[count]]=await db.pool.execute('SELECT COUNT(*) AS total FROM session_email_deliveries WHERE bracket_id=?',[br.id]);assert.equal(Number(count.total),0);
     });
 
+    await t.test('a bracket can be drafted, published, and edited with an optional title',async()=>{
+      const cookie=a.owner.cookie;
+      const draft=await http('/api/admin/brackets/draft',{cookie,method:'POST',body:{artist:'Theme-only bracket'}});
+      assert.equal(draft.status,201,JSON.stringify(draft.body));
+      const path=`/api/admin/brackets/${draft.body.bracketId}`;
+      const setup={artist:'Theme-only bracket',songCount:4,songList:'Theme A\nTheme B\nTheme C\nTheme D',
+        participantIds:[a.owner.id],participantRoles:{[a.owner.id]:'commissioner'},
+        startAt:new Date(Date.now()+3600000).toISOString(),songsPerSession:2,sessionDurationMinutes:null};
+      for(const body of [setup,{...setup,title:'Named bracket'},{...setup,title:'  '}]) {
+        const saved=await http(path,{cookie,method:'PUT',body});
+        assert.equal(saved.status,200,JSON.stringify(saved.body));
+        const detail=await http(path,{cookie});
+        assert.equal(detail.body.bracket.title,body.title?.trim()??'');
+        assert.equal(detail.body.bracket.artist,setup.artist);
+      }
+    });
+
     await t.test('automatic email preference survives draft, publishing, and live edits',async()=>{
       const draft=await http('/api/admin/brackets/draft',{cookie:a.owner.cookie,method:'POST',body:{title:'Email preference',artist:'Test',automaticEmailsDisabled:true}});
       assert.equal(draft.status,201);
