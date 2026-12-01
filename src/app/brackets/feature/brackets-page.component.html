@@ -28,7 +28,7 @@
       <div class="field anonymous-field"><label for="bracket-anonymous"><input id="bracket-anonymous" type="checkbox" name="anonymous" [(ngModel)]="anonymous">Anonymous?</label><span class="hint">Members see results and totals, but only the commissioner can see individual votes.</span></div>
       <div class="field wide">
         <span class="participant-label">Sessions</span>
-        <div class="participant-summary"><span>{{ displayedSessionCount ? displayedSessionCount + ' sessions' : 'Set up the bracket schedule' }}<ng-container *ngIf="startAt"> · Starts {{ startAt | date:'medium' }}</ng-container><br><small>{{ songsPerSession }} matchups per session · {{ noSessionTimer ? 'No timer' : durationValue + ' ' + durationUnit }}</small></span><button class="cancel" type="button" aria-haspopup="dialog" aria-controls="session-settings-dialog" (click)="openSessionSettings()" [disabled]="!canEditSessionSettings || saving || sessionsSaving" [title]="!canEditSessionSettings ? 'Sessions cannot be edited after the bracket is complete.' : 'Manage session settings'">Manage Sessions</button></div>
+        <div class="participant-summary"><span>{{ displayedSessionCount ? displayedSessionCount + ' sessions' : 'Set up the bracket schedule' }}<ng-container *ngIf="startAt"> · Starts {{ startAt | date:'medium' }}</ng-container><br><small>{{ songsPerSession }} matchups per session · {{ noSessionTimer ? 'No timer' : durationUnit === 'weeks' ? (durationValue * 7) + ' days' : durationValue + ' ' + durationUnit }}</small></span><button class="cancel" type="button" aria-haspopup="dialog" aria-controls="session-settings-dialog" (click)="openSessionSettings()" [disabled]="!canEditSessionSettings || saving || sessionsSaving" [title]="!canEditSessionSettings ? 'Sessions cannot be edited after the bracket is complete.' : 'Manage session settings'">Manage Sessions</button></div>
         <p class="field-error" id="session-settings-error" *ngIf="fieldErrors.startAt" role="alert">Set the start date in Manage Sessions.</p>
       </div>
       <div class="field wide">
@@ -54,12 +54,12 @@
     <section class="song-entry" aria-labelledby="playlists-summary-heading">
       <span class="stat-label">LISTEN ALONG</span><h3 id="playlists-summary-heading">Playlists</h3>
       <div class="participant-summary"><span>{{ assignedPlaylistCount }} {{ assignedPlaylistCount === 1 ? 'playlist assigned' : 'playlists assigned' }}</span><button class="cancel" type="button" aria-haspopup="dialog" aria-controls="playlists-dialog" (click)="openPlaylists()">Manage Playlists</button></div>
-      <p class="hint">Share playlists for specific weeks or for the entire bracket.</p>
+      <p class="hint">Share playlists for specific sessions or for the entire bracket.</p>
     </section>
     <dialog #playlistsDialog id="playlists-dialog" class="song-dialog" aria-labelledby="playlists-title" (cancel)="(playlistsSaving || !!modalSaving) && $event.preventDefault()">
       <h3 id="playlists-title">Manage Playlists</h3>
-      <p class="hint">Add as many playlist links as you need. Multiple playlists can share a week. The entire-bracket playlist stays visible to participants throughout the bracket.</p>
-      <p class="hint" *ngIf="!playlistWeeks.length">Set up your schedule in Manage Sessions to assign playlists to specific weeks.</p>
+      <p class="hint">Add as many playlist links as you need. Multiple playlists can share a session. The entire-bracket playlist stays visible to participants throughout the bracket.</p>
+      <p class="hint" *ngIf="!playlistWeeks.length">Set up your schedule in Manage Sessions to assign playlists to specific sessions.</p>
       <p class="field-error" *ngIf="modalErrors['playlists']" role="alert">{{ modalErrors['playlists'] }}</p>
       <p class="field-error" *ngIf="playlistsError" role="alert">{{ playlistsError }}</p>
       <form ngNativeValidate (ngSubmit)="applyPlaylists()">
@@ -71,7 +71,7 @@
             <label>Show during
               <select [name]="'playlist-week-' + i" [(ngModel)]="row.weekNumber">
                 <option [ngValue]="null" [disabled]="hasBracketPlaylist && row.weekNumber !== null">Entire bracket</option>
-                <option *ngIf="row.weekNumber !== null && !hasPlaylistWeek(row.weekNumber)" [ngValue]="row.weekNumber">Week {{ row.weekNumber }} (unavailable)</option>
+                <option *ngIf="row.weekNumber !== null && !hasPlaylistWeek(row.weekNumber)" [ngValue]="row.weekNumber">Session {{ row.weekNumber }} (unavailable)</option>
                 <option *ngFor="let week of playlistWeeks" [ngValue]="week.weekNumber">{{ week.label }}</option>
               </select>
             </label>
@@ -88,7 +88,7 @@
         </div>
       </form>
       <details class="playlist-session" *ngIf="playlistWeeks.length">
-        <summary>View matchups by week</summary>
+        <summary>View matchups by session</summary>
         <p class="hint" *ngIf="playlistSongsLoading" role="status">Loading session songs…</p>
         <p class="field-error" *ngIf="playlistSongsError" role="alert">Could not load saved matchups: {{ playlistSongsError }}</p>
         <ng-container *ngIf="!playlistSongsLoading">
@@ -321,14 +321,14 @@
       <div class="field">
         <label for="session-timer-mode">Time per session</label>
         <select id="session-timer-mode" name="noSessionTimer" [ngModel]="noSessionTimer" (ngModelChange)="changeSessionTimerMode($event)"><option [ngValue]="false">Set a session timer</option><option [ngValue]="true">No timer — advance when all votes are cast</option></select>
-        <span class="hint" *ngIf="noSessionTimer">The next week opens automatically once every participant has submitted a vote for each matchup. Admins can also advance the week manually.</span>
+        <span class="hint" *ngIf="noSessionTimer">The next session opens automatically once every participant has submitted a vote for each matchup. Admins can also advance the session manually.</span>
         <div *ngIf="!noSessionTimer" style="display:flex;gap:8px">
           <input id="duration-value" aria-label="Session duration" type="number" min="1" step="1" [ngModel]="durationValue" (ngModelChange)="changeSessionDuration($event)" style="width:100px">
           <select aria-label="Duration unit" [ngModel]="durationUnit" (ngModelChange)="changeSessionDurationUnit($event)">
             <option value="minutes">Minutes</option>
             <option value="hours">Hours</option>
             <option value="days">Days</option>
-            <option value="weeks">Weeks</option>
+            <option value="weeks">7-day periods</option>
           </select>
         </div>
       </div>
@@ -341,8 +341,8 @@
         <p class="hint" *ngIf="sessionsNoTimer">Untimed sessions can have no end date. Leave a future start blank to open it automatically after the preceding session is decided.</p>
         <p class="hint" *ngIf="sessionsPaused">This bracket is on hold. Scheduled dates will shift forward by the hold duration when it resumes.</p>
         <app-session-date-fields [sessions]="onlineSessions" [saving]="sessionsSaving" [noTimer]="sessionsNoTimer"></app-session-date-fields>
-        <section class="finale-session-summary" *ngIf="finaleSessionSummary as finale" aria-label="Finale Week">
-          <div><strong>Finale Week</strong><small>{{ finale.roundRange }}</small><small>{{ finale.matchupCount }} {{ finale.matchupCount === 1 ? 'matchup' : 'matchups' }}</small></div>
+        <section class="finale-session-summary" *ngIf="finaleSessionSummary as finale" aria-label="Finale Session">
+          <div><strong>Finale Session</strong><small>{{ finale.roundRange }}</small><small>{{ finale.matchupCount }} {{ finale.matchupCount === 1 ? 'matchup' : 'matchups' }}</small></div>
           <div class="finale-session-date"><span>Finale Date</span><strong>{{ finaleDate ? (finaleDate | date:'mediumDate') : 'Choose a Finale Date above' }}</strong></div>
         </section>
       </ng-container>

@@ -119,14 +119,14 @@ export async function getAdvanceWeekPlan(c,bracketId,familyId,lock=false) {
   if(!brackets.length)throw fail(404,'Bracket not found.');
   const b=brackets[0];
   if(b.hasStarted===0||b.hasStarted===null)throw fail(409,'Voting opens at the scheduled bracket start time.');
-  if(b.status!=='active'||b.completed_at||b.paused_at||Number(b.finaleSessions))throw fail(409,'Only an active, unpaused online bracket can advance a week.');
+  if(b.status!=='active'||b.completed_at||b.paused_at||Number(b.finaleSessions))throw fail(409,'Only an active, unpaused online bracket can advance a session.');
   const [weeks]=await c.execute(`SELECT w.week_id AS weekId,w.week_number AS weekNumber,w.opens_at AS opensAt,w.closes_at AS closesAt,r.round_number AS roundNumber,
     ${readyRoundSql('b','r')} AS roundReady,
     (SELECT COUNT(*) FROM matchups m WHERE m.bracket_id=w.bracket_id AND m.week_id=w.week_id AND m.winner_entry_id IS NULL) AS pending
     FROM bracket_weeks w JOIN brackets b ON b.bracket_id=w.bracket_id JOIN bracket_rounds r ON r.bracket_id=w.bracket_id AND r.round_id=w.round_id
     WHERE w.bracket_id=? ORDER BY w.week_number${lock?' FOR UPDATE':''}`,[bracketId]);
   const week=weeks.find(w=>Number(w.pending)>0);
-  if(!week||!week.opensAt||new Date(week.opensAt)>new Date()||!week.roundReady||(b.finale_start_round!=null&&week.roundNumber>=b.finale_start_round))throw fail(409,'There is no open online voting week ready to advance.');
+  if(!week||!week.opensAt||new Date(week.opensAt)>new Date()||!week.roundReady||(b.finale_start_round!=null&&week.roundNumber>=b.finale_start_round))throw fail(409,'There is no open online voting session ready to advance.');
   const next=weeks.find(w=>w.weekNumber>week.weekNumber);
   const nextOnline=next && (b.finale_start_round==null||next.roundNumber<b.finale_start_round)?next:null;
   const schedule=await getManagedSessions(c,bracketId,familyId,lock);
@@ -146,10 +146,10 @@ export function parseNextSessionEnd(input,plan,now=new Date()) {
 }
 export async function advanceWeek(c,bracketId,familyId,input) {
   const plan=await getAdvanceWeekPlan(c,bracketId,familyId,true);
-  if(input.weekId!==plan.weekId)throw fail(409,'The voting week has changed. Close and reopen this modal.');
+  if(input.weekId!==plan.weekId)throw fail(409,'The voting session has changed. Close and reopen this modal.');
   if(input.sessions!==undefined) {
     const current=await getManagedSessions(c,bracketId,familyId,true);
-    if(input.revision!==current.revision)throw fail(409,'Session dates or results changed. Close and reopen Advance week.');
+    if(input.revision!==current.revision)throw fail(409,'Session dates or results changed. Close and reopen Advance session.');
     if(!Array.isArray(input.sessions)||input.sessions.length!==plan.sessions.length || new Set(input.sessions.map(row=>row?.weekId)).size!==plan.sessions.length)
       throw fail(400,'Provide each upcoming online session once.');
     if(input.sessions.some(row=>!plan.sessions.some(session=>Number(session.weekId)===row?.weekId)))throw fail(400,'Only upcoming online sessions can be edited here.');
@@ -171,7 +171,7 @@ export async function advanceWeek(c,bracketId,familyId,input) {
     await c.execute('UPDATE bracket_weeks SET closes_at=? WHERE bracket_id=? AND week_id=?',[now,bracketId,plan.weekId]);
     await finalizeClosedMatchups(c,bracketId,plan.weekId);
     const [[pending]]=await c.execute('SELECT COUNT(*) AS total FROM matchups WHERE bracket_id=? AND week_id=? AND winner_entry_id IS NULL',[bracketId,plan.weekId]);
-    if(Number(pending.total))throw fail(409,'This week has an unresolved tie. Record an admin vote or resolve the tied matchup before advancing.');
+    if(Number(pending.total))throw fail(409,'This session has an unresolved tie. Record an admin vote or resolve the tied matchup before advancing.');
     await openNextUntimedWeeks(c);
     return {advanced:true,weekNumber:plan.weekNumber,nextWeekNumber:plan.nextWeekNumber};
   }
@@ -179,7 +179,7 @@ export async function advanceWeek(c,bracketId,familyId,input) {
   await c.execute('UPDATE bracket_weeks SET closes_at=NOW(6) WHERE bracket_id=? AND week_id=?',[bracketId,plan.weekId]);
   await finalizeClosedMatchups(c,bracketId,plan.weekId);
   const [[pending]]=await c.execute('SELECT COUNT(*) AS total FROM matchups WHERE bracket_id=? AND week_id=? AND winner_entry_id IS NULL',[bracketId,plan.weekId]);
-  if(Number(pending.total))throw fail(409,'This week has an unresolved tie. Record an admin vote or resolve the tied matchup before advancing.');
+  if(Number(pending.total))throw fail(409,'This session has an unresolved tie. Record an admin vote or resolve the tied matchup before advancing.');
   if(plan.nextWeekId!=null) {
     if(plan.nextClosesAt && end) {
       const delta=end-new Date(plan.nextClosesAt);

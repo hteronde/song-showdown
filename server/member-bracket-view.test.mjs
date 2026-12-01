@@ -15,9 +15,9 @@ test('opened first-round matchups remain visible',()=>{
   assert.equal(projected.songA.title,'Song 1');assert.equal(projected.songB.youtubeUrl,'https://youtube.com/2');
 });
 test('later rounds show pending feeders without exposing placeholder song metadata',()=>{
-  const pending={...matchup,bracketSongATitle:'Winner of week 1, matchup 1'};
+  const pending={...matchup,bracketSongATitle:'Winner of session 1, matchup 1'};
   const projected=memberMatchupView(pending,{...context,roundNumber:2,songAPending:true,revealedEntries:new Set([1,2])});
-  assert.equal(projected.bracketSongATitle,'Winner of week 1, matchup 1');assert.equal(projected.songA.entryId,null);
+  assert.equal(projected.bracketSongATitle,'Winner of session 1, matchup 1');assert.equal(projected.songA.entryId,null);
   assert.equal(projected.songB.title,'Song 2');
 });
 test('unrevealed first-round songs cannot leak through later round anchor slots or winners',()=>{

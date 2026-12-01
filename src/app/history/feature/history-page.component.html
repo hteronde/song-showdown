@@ -53,7 +53,7 @@
       <div class="history-subhead"><div><span class="stat-label">LISTEN ALONG</span><h3>Bracket playlists</h3></div></div>
       <div class="playlist-links">
         <a class="playlist-link" *ngFor="let playlist of bracketPlaylists" [href]="playlist.playlistUrl" target="_blank" rel="noopener noreferrer">
-          <span class="playlist-scope">{{ playlist.weekNumber === null ? 'WHOLE BRACKET' : 'WEEK ' + playlist.weekNumber }}</span>
+          <span class="playlist-scope">{{ playlist.weekNumber === null ? 'WHOLE BRACKET' : 'SESSION ' + playlist.weekNumber }}</span>
           <span class="playlist-name">{{ playlist.playlistName }}</span>
           <span class="playlist-open">OPEN PLAYLIST ↗</span>
         </a>

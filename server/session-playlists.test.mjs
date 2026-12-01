@@ -7,7 +7,7 @@ test('playlist validation accepts shared weeks and an entire-bracket playlist',(
   {weekNumber:1,playlistUrl:'https://example.com/another'},
   {weekNumber:null,playlistUrl:'https://example.com/all'}
  ]);
- assert.deepEqual(list.map(row=>row.playlistName),['Week 1 playlist','Week 1 playlist','Bracket playlist']);
+ assert.deepEqual(list.map(row=>row.playlistName),['Session 1 playlist','Session 1 playlist','Bracket playlist']);
  assert.equal(list[0].playlistUrl,'https://example.com/list');
  for(const input of [[{weekNumber:1,playlistUrl:'javascript:alert(1)'}],[{weekNumber:0,playlistUrl:''}],{},[{weekNumber:1,playlistUrl:'https://example.com/'+ 'a'.repeat(2048)}]])assert.throws(()=>validateSessionPlaylists(input),{status:400});
 });
@@ -29,7 +29,7 @@ test('playlist saves keep unchanged links, remove omitted links, and write each 
   {weekNumber:null,playlistUrl:'https://example.com/all'}
  ]);
  assert.deepEqual(writes,[
-  [5,9,'Week 2 playlist','https://example.com/shared'],
+  [5,9,'Session 2 playlist','https://example.com/shared'],
   [5,null,'Bracket playlist','https://example.com/all'],
   [5,2]
  ]);

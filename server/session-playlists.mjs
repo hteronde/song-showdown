@@ -2,12 +2,12 @@ const fail=message=>Object.assign(new Error(message),{status:400});
 export function validateSessionPlaylists(input) {
   if(!Array.isArray(input))throw fail('Provide a list of bracket playlists.');
   return input.map(row=>{
-    if(!row||(row.weekNumber!==null&&(!Number.isSafeInteger(row.weekNumber)||row.weekNumber<1)))throw fail('Choose a week or the entire bracket for each playlist.');
+    if(!row||(row.weekNumber!==null&&(!Number.isSafeInteger(row.weekNumber)||row.weekNumber<1)))throw fail('Choose a session or the entire bracket for each playlist.');
     if((row.playlistName!=null && typeof row.playlistName!=='string')||(row.playlistUrl!=null && typeof row.playlistUrl!=='string'))throw fail('Enter a valid playlist name and URL.');
     const playlistName=typeof row.playlistName==='string'?row.playlistName.trim():'',playlistUrl=typeof row.playlistUrl==='string'?row.playlistUrl.trim():'';
     if(playlistName.length>160||playlistUrl.length>2048)throw fail('Playlist names must be under 161 characters and links under 2049 characters.');
     if(playlistUrl){try{const url=new URL(playlistUrl);if(!['https:','http:'].includes(url.protocol))throw new Error();}catch{throw fail('Enter a valid HTTP or HTTPS playlist URL.');}}
-    return {weekNumber:row.weekNumber,playlistName:playlistName||(row.weekNumber===null?'Bracket playlist':`Week ${row.weekNumber} playlist`),playlistUrl};
+    return {weekNumber:row.weekNumber,playlistName:playlistName||(row.weekNumber===null?'Bracket playlist':`Session ${row.weekNumber} playlist`),playlistUrl};
   });
 }
 export async function getSessionPlaylists(c,bracketId) {
@@ -22,7 +22,7 @@ export async function saveSessionPlaylists(c,bracketId,input) {
   const weekIds=new Map(weeks.map(week=>[Number(week.week_number),week.week_id]));
   const assignments=rows.map(row=>{
     const weekId=row.weekNumber===null?null:weekIds.get(row.weekNumber);
-    if(weekId===undefined)throw fail(`Week ${row.weekNumber} no longer exists. Review the playlist assignments.`);
+    if(weekId===undefined)throw fail(`Session ${row.weekNumber} no longer exists. Review the playlist assignments.`);
     return [weekId,row.playlistName,row.playlistUrl];
   });
 

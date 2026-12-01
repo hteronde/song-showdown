@@ -225,10 +225,10 @@ export class ActiveBracketPageComponent implements OnInit, OnDestroy {
             });
             this.advanceWeekDialog?.nativeElement.close();
             await this.refresh();
-            this.notice = 'Voting week advanced.';
+            this.notice = 'Voting session advanced.';
         }
         catch (error) {
-            this.advanceError = error instanceof Error ? error.message : 'Could not advance the week.';
+            this.advanceError = error instanceof Error ? error.message : 'Could not advance the session.';
         }
         finally {
             this.advancing = false;
@@ -352,7 +352,7 @@ export class ActiveBracketPageComponent implements OnInit, OnDestroy {
     }
     matchupWeekLabel(roundNumber: number, weekNumber: number | undefined): string {
         const finaleRound = this.data?.bracket.finaleStartRound;
-        return finaleRound != null && roundNumber >= finaleRound ? 'Finale Week' : `Week ${weekNumber ?? ''}`;
+        return finaleRound != null && roundNumber >= finaleRound ? 'Finale Session' : `Session ${weekNumber ?? ''}`;
     }
     firstVisibleRound = 1;
     get visibleRounds(): RevealedRound[] { return this.revealedRounds.filter(round => round.roundNumber >= this.firstVisibleRound); }

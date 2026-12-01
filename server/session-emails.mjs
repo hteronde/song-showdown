@@ -22,7 +22,7 @@ export function sessionEmail(row,appUrl) {
   const text=row.eventType==='start'
     ? `${previous}${session} begins now!\n\n${deadline ? `You have until ${deadline} (Central time / America/Chicago) to vote.` : 'This session has no fixed deadline. It closes once every participating member has voted on every matchup. Please cast your votes.'}`
     : closing;
-  return {to:row.email,subject:lastOnlineEnd ? 'Our final online week has come to an end!' : `${row.title?.trim() || row.artist}: ${session} ${row.eventType==='start'?'begins now':'has ended'}`,
+  return {to:row.email,subject:lastOnlineEnd ? 'Our final online session has come to an end!' : `${row.title?.trim() || row.artist}: ${session} ${row.eventType==='start'?'begins now':'has ended'}`,
     text:`${row.title?.trim() || row.artist}\n${row.title?.trim() ? `Theme: ${row.artist}\n` : ''}\n${text}\n\nOpen the bracket:\n${link}`};
 }
 

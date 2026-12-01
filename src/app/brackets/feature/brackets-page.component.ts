@@ -827,7 +827,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         this.playlistDraft = this.sessionPlaylists.filter(row => row.playlistUrl.trim()).map(row => ({ ...row }));
         this.playlistWeeks = availableWeeks.map(session => ({
             weekNumber: session.weekNumber,
-            label: `Week ${session.weekNumber} · ${session.roundName}${session.isFinale ? ' (Finale)' : ''}`,
+            label: `Session ${session.weekNumber} · ${session.roundName}${session.isFinale ? ' (Finale)' : ''}`,
             matchups: []
         }));
         this.playlistsDialog?.nativeElement.showModal();

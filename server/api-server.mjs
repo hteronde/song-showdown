@@ -134,12 +134,12 @@ async function finalizeClosedWeeks() {
       finalizedCount = await finalizeClosedMatchups(connection);
       await openNextUntimedWeeks(connection);
       await connection.commit();
-      if (finalizedCount) console.log(`Recorded ${finalizedCount} winner(s) from closed voting weeks.`);
+      if (finalizedCount) console.log(`Recorded ${finalizedCount} winner(s) from closed voting sessions.`);
     } catch (error) {
       if (connection) {
         try { await connection.rollback(); } catch { /* The connection may not have started a transaction. */ }
       }
-      console.error('Closed-week winner calculation failed:', error.message);
+      console.error('Closed-session winner calculation failed:', error.message);
     } finally {
       connection?.release();
       closedWeekFinalization = null;
@@ -960,9 +960,9 @@ const server = createServer(async (request, response) => {
                 (w.closes_at<=COALESCE(b.paused_at,NOW(6))) AS isClosed,
                 (w.opens_at IS NULL OR w.opens_at>COALESCE(b.paused_at,NOW(6)) OR NOT ${priorSessionsReadySql('b','w')}) AS isUpcoming,
                 CASE WHEN b.randomization_mode='each_round' AND r.round_number>1 AND r.randomized_at IS NULL THEN 'TBD' WHEN feederA.matchup_id IS NOT NULL AND feederA.winner_entry_id IS NULL
-                  THEN CONCAT('Winner of week ',feederWeekA.week_number,', matchup ',feederA.matchup_number) ELSE sa.title END AS bracketSongATitle,
+                  THEN CONCAT('Winner of session ',feederWeekA.week_number,', matchup ',feederA.matchup_number) ELSE sa.title END AS bracketSongATitle,
                 CASE WHEN b.randomization_mode='each_round' AND r.round_number>1 AND r.randomized_at IS NULL THEN 'TBD' WHEN feederB.matchup_id IS NOT NULL AND feederB.winner_entry_id IS NULL
-                  THEN CONCAT('Winner of week ',feederWeekB.week_number,', matchup ',feederB.matchup_number) ELSE sb.title END AS bracketSongBTitle,
+                  THEN CONCAT('Winner of session ',feederWeekB.week_number,', matchup ',feederB.matchup_number) ELSE sb.title END AS bracketSongBTitle,
                 r.round_number AS roundNumber,r.name AS roundName,
                 m.matchup_id AS matchupId,m.matchup_number AS matchupNumber,m.next_matchup_id AS nextMatchupId,
                 a.bracket_song_id AS songAEntryId,CASE WHEN b.seeding_size IS NOT NULL THEN a.assigned_seed ELSE a.seed_number END AS songASeed,sa.title AS songATitle,

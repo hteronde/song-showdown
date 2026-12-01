@@ -331,7 +331,7 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
     get finaleSessionPaused(): boolean { return this.finaleOptions?.session?.status === 'paused'; }
     matchupWeekLabel(match: PastMatch): string {
         const finaleRound = this.finaleOptions?.session?.startRoundNumber ?? this.selectedBracket?.finaleStartRound;
-        return finaleRound != null && match.roundNumber >= finaleRound ? 'Finale Week' : `Week ${match.weekNumber}`;
+        return finaleRound != null && match.roundNumber >= finaleRound ? 'Finale Session' : `Session ${match.weekNumber}`;
     }
     get finaleStartRound(): number { return this.finaleOptions?.session?.startRoundNumber ?? 99; }
     get nextFinaleMatchupId(): number | null {

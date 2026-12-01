@@ -12,23 +12,23 @@ export function validateSessionDates(input,sessions,noTimer,now=new Date()) {
     seen.add(change.weekId);
     const parse=(value,label)=>{
       if(value==null||value==='')return null;
-      if(typeof value!=='string')throw fail(400,`Enter a valid ${label} for Week ${session.weekNumber}.`);
-      const date=new Date(value);if(!Number.isFinite(date.getTime()))throw fail(400,`Enter a valid ${label} for Week ${session.weekNumber}.`);return date;
+      if(typeof value!=='string')throw fail(400,`Enter a valid ${label} for Session ${session.weekNumber}.`);
+      const date=new Date(value);if(!Number.isFinite(date.getTime()))throw fail(400,`Enter a valid ${label} for Session ${session.weekNumber}.`);return date;
     };
     const opensAt=parse(change.opensAt,'start date'),closesAt=parse(change.closesAt,'end date');
     // Finale rounds are one in-person event; the Finale Date and admin controls
     // govern them, rather than the online session windows.
     if(session.isFinale) {
-      if(opensAt&&closesAt&&closesAt<=opensAt)throw fail(400,`Week ${session.weekNumber} must end after it starts.`);
+      if(opensAt&&closesAt&&closesAt<=opensAt)throw fail(400,`Session ${session.weekNumber} must end after it starts.`);
       return {weekId:Number(session.weekId),opensAt,closesAt};
     }
-    if(!noTimer&&(!opensAt||!closesAt))throw fail(400,`Week ${session.weekNumber} needs a start and end date.`);
-    if(closesAt&&!opensAt)throw fail(400,`Set a start date before adding an end date for Week ${session.weekNumber}.`);
-    if(opensAt&&closesAt&&closesAt<=opensAt)throw fail(400,`Week ${session.weekNumber} must end after it starts.`);
-    if(opensAt&&previousStart&&opensAt<previousStart)throw fail(400,'Session start dates must stay in week order.');
-    if(opensAt&&previousEnd&&opensAt<previousEnd)throw fail(400,`Week ${session.weekNumber} overlaps the previous session. Start it at or after the previous end.`);
+    if(!noTimer&&(!opensAt||!closesAt))throw fail(400,`Session ${session.weekNumber} needs a start and end date.`);
+    if(closesAt&&!opensAt)throw fail(400,`Set a start date before adding an end date for Session ${session.weekNumber}.`);
+    if(opensAt&&closesAt&&closesAt<=opensAt)throw fail(400,`Session ${session.weekNumber} must end after it starts.`);
+    if(opensAt&&previousStart&&opensAt<previousStart)throw fail(400,'Session start dates must stay in session order.');
+    if(opensAt&&previousEnd&&opensAt<previousEnd)throw fail(400,`Session ${session.weekNumber} overlaps the previous session. Start it at or after the previous end.`);
     const changed=(opensAt?.getTime()??null)!==(session.opensAt?new Date(session.opensAt).getTime():null)||(closesAt?.getTime()??null)!==(session.closesAt?new Date(session.closesAt).getTime():null);
-    if(changed&&Number(session.decidedCount)>0&&(!opensAt||!closesAt||closesAt>now))throw fail(409,`Week ${session.weekNumber} has decided matchups and cannot be reopened. Keep its end date in the past.`);
+    if(changed&&Number(session.decidedCount)>0&&(!opensAt||!closesAt||closesAt>now))throw fail(409,`Session ${session.weekNumber} has decided matchups and cannot be reopened. Keep its end date in the past.`);
     if(opensAt)previousStart=opensAt;
     if(closesAt)previousEnd=closesAt;
     return {weekId:Number(session.weekId),opensAt,closesAt};
@@ -80,7 +80,7 @@ export async function applySubmittedSessionSchedule(c,bracketId,familyId,schedul
   }
   const dates=current.sessions.map(session=>{
     const row=schedule.find(item=>item.weekNumber===Number(session.weekNumber));
-    if(!row)throw fail(400,'The session schedule must include every voting week.');
+    if(!row)throw fail(400,'The session schedule must include every voting session.');
     return {weekId:Number(session.weekId),opensAt:row.opensAt,closesAt:row.closesAt};
   });
   return saveManagedSessions(c,bracketId,familyId,{revision:current.revision,sessions:dates},options);

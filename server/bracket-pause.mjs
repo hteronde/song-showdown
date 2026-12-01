@@ -48,7 +48,7 @@ export async function resumeWithSchedule(connection,bracketId,familyId,input) {
     if(((finished || opened || original.isFinale) && !same(original.opensAt,change.opensAt)) || ((finished || original.isFinale) && !same(original.closesAt,change.closesAt)))
       throw Object.assign(new Error('Past sessions, existing opening times, and finale dates cannot be changed when resuming.'),{status:409});
     if(!finished && !original.isFinale && change.closesAt && change.closesAt<=new Date())
-      throw Object.assign(new Error(`Week ${original.weekNumber} must end in the future to resume voting.`),{status:400});
+      throw Object.assign(new Error(`Session ${original.weekNumber} must end in the future to resume voting.`),{status:400});
   }
   // Persist exactly the reviewed dates and clear the pause in the same transaction.
   // Do not apply the automatic pause-duration shift a second time.
