@@ -20,3 +20,44 @@ h1 {
     font-size: clamp(18px, 5vw, 30px);
   }
 }
+
+.matchup-dialog-drag-handle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.matchup-dialog-drag-handle:active {
+  cursor: grabbing;
+}
+
+.matchup-dialog-drag-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 1px solid #d9d6cb;
+  border-radius: 4px;
+  background: #f1eee6;
+  color: #4e463e;
+  font: 600 12px 'DM Sans', sans-serif;
+  white-space: nowrap;
+}
+
+.matchup-dialog-drag-handle:hover .matchup-dialog-drag-label,
+.matchup-dialog-drag-handle:focus-visible .matchup-dialog-drag-label {
+  background: #e8e2d6;
+}
+
+.matchup-dialog-drag-label::before {
+  content: '';
+  flex: 0 0 14px;
+  height: 18px;
+  background: radial-gradient(circle, currentColor 1px, transparent 1.5px) 0 0 / 7px 6px;
+  opacity: .55;
+}

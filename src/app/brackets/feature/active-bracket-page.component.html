@@ -105,7 +105,7 @@
 <dialog #matchupDetailsDialog class="matchup-details-dialog" aria-labelledby="matchup-details-title">
   <ng-container *ngIf="detailsMatch as match">
     <span class="week-label">ROUND {{ match.roundNumber }} · {{ matchupWeekLabel(match.roundNumber, detailsWeek?.weekNumber) }} · MATCHUP {{ match.matchupNumber }}</span>
-    <h2 id="matchup-details-title">{{ canVoteInMatchup(match) ? 'Submit your vote' : 'Matchup details' }}</h2>
+    <h2 id="matchup-details-title" appMatchupDialogDrag>{{ canVoteInMatchup(match) ? 'Submit your vote' : 'Matchup details' }}<span class="matchup-dialog-drag-label" aria-hidden="true">Drag to move</span></h2>
     <p class="details-note" *ngIf="match.selectedEntryId != null">Your vote: {{ songName(match, match.selectedEntryId) }}</p>
     <div class="details-tally" *ngIf="detailsResultsVisible">{{ resultTally(match) }} <span class="random-tie-badge" *ngIf="match.tieExplanation">TIE</span></div>
     <p class="matchup-tiebreaker" *ngIf="match.tieOverrideExplanation">{{ match.tieOverrideExplanation }}</p>

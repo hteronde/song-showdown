@@ -1,3 +1,4 @@
+import { MatchupDialogDragDirective } from './matchup-dialog-drag.directive';
 import { AdminBallotsApiService } from '../data-access/admin-ballots-api.service';
 import { AdminBallotEditorData, BallotPerson, TieBreakSelection } from '../data-access/admin-ballots.model';
 import { ApiError, isApiCancelled } from '../../shared/data-access/api-client';
@@ -7,10 +8,10 @@ import { ChangeDetectorRef, Component, ElementRef, EventEmitter, OnDestroy, Outp
 import { FormsModule } from '@angular/forms';
 
 @Component({
-  selector:'app-admin-ballot-editor', standalone:true, imports:[CommonModule,FormsModule,SongAlbumArtComponent],
+  selector:'app-admin-ballot-editor', standalone:true, imports:[MatchupDialogDragDirective, CommonModule,FormsModule,SongAlbumArtComponent],
   template:`
     <dialog #dialog class="admin-ballot-dialog" aria-labelledby="admin-ballot-title" (cancel)="cancel($event)">
-      <span class="eyebrow">ADMIN · MATCHUP BALLOTS</span><h2 id="admin-ballot-title">Edit participant votes</h2>
+      <span class="eyebrow">ADMIN · MATCHUP BALLOTS</span><h2 id="admin-ballot-title" appMatchupDialogDrag>Edit participant votes<span class="matchup-dialog-drag-label" aria-hidden="true">Drag to move</span></h2>
       <p *ngIf="loading" role="status">Loading ballots…</p>
       <ng-container *ngIf="data as match">
         <p class="match-label">{{ match.inFinale ? 'Finale Session' : 'Session ' + match.weekNumber }} · MATCHUP {{ match.matchupNumber }}</p>
