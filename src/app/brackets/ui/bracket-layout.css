@@ -160,7 +160,11 @@
   color: #fff;
 }
 
-.revealed-game:hover {
+.revealed-game:disabled {
+  cursor: default;
+}
+
+.revealed-game:not(:disabled):hover {
   border-color: #8a6c50;
 }
 

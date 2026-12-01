@@ -24,6 +24,20 @@ function fixture(){
   return {component,requests,saves,get checks(){return checks;}};
 }
 
+test('participants can open known matchups, and bracket managers can also open pending matchups',()=>{
+  const {component}=fixture();
+  component.data=data(1);
+  const match={winnerEntryId:null,drawPending:false,songA:{entryId:10},songB:{entryId:20}};
+  const pending={...match,songB:{entryId:null}};
+  assert.equal(component.canOpenMatchupDetails(match),true);
+  assert.equal(component.canOpenMatchupDetails(pending),false);
+  assert.equal(component.canOpenMatchupDetails({...match,drawPending:true}),false);
+  component.openMatchupDetails(pending);
+  assert.equal(component.detailsMatch,null);
+  component.isAdmin=true;
+  assert.equal(component.canOpenMatchupDetails(pending),true);
+});
+
 test('the entire-bracket playlist stays visible across weekly voting, gaps, and the finale',()=>{
   const {component}=fixture();
   const playlists=[null,1,2,2].map((weekNumber,index)=>({weekNumber,playlistName:`Playlist ${index}`}));

@@ -134,7 +134,12 @@ export class ActiveBracketPageComponent implements OnInit, OnDestroy {
             && match.songA.entryId != null && match.songB.entryId != null
             && !!this.currentWeek?.matchups.some(item => item.matchupId === match.matchupId && item.winnerEntryId == null);
     }
+    canOpenMatchupDetails(match: VotingMatchup): boolean {
+        return this.isAdmin || this.isComplete || match.winnerEntryId != null
+            || (!match.drawPending && match.songA.entryId != null && match.songB.entryId != null);
+    }
     openMatchupDetails(match: VotingMatchup): void {
+        if (!this.canOpenMatchupDetails(match)) return;
         this.voteError = '';
         this.voteNotice = '';
         this.detailsMatch = match;
