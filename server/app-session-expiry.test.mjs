@@ -12,7 +12,7 @@ runInContext(compiled,context);
 const user={userId:7,email:'user@example.com',displayName:'Test User',user_role:'viewer'};
 
 test('session expiry signs out the shell, clears private navigation, and stops polling',async()=>{
-  const app=new context.exports.AppComponent({async getCurrentUser(){return null;}},{detectChanges(){},markForCheck(){}},{url:'/brackets',async navigateByUrl(){}},{async getParticipating(){return [];}});
+  const app=new context.exports.AppComponent({async getCurrentUser(){return null;}},{detectChanges(){},markForCheck(){}},{url:'/brackets',async navigateByUrl(){}},{async getParticipating(){return {brackets:[],hasBracketHistory:false};}});
   try {
     await app.restoreSession();
     app.acceptLogin(user);await Promise.resolve();
@@ -28,8 +28,11 @@ test('session expiry signs out the shell, clears private navigation, and stops p
 test('history disclosure loads the account’s history and cancels stale responses on close',async()=>{
   const requests=[];
   const historyApi={getBrackets(signal){return new Promise(resolve=>requests.push({signal,resolve}));}};
-  const app=new context.exports.AppComponent({async getCurrentUser(){return null;}},{detectChanges(){},markForCheck(){}},{url:'/history',async navigateByUrl(){}},{async getParticipating(){return [];}},historyApi);
+  const app=new context.exports.AppComponent({async getCurrentUser(){return null;}},{detectChanges(){},markForCheck(){}},{url:'/history',async navigateByUrl(){}},{async getParticipating(){return {brackets:[],hasBracketHistory:false};}},historyApi);
   try {
+    await app.toggleHistory();
+    assert.equal(requests.length,0);
+    app.hasBracketHistory=true;
     const old=app.toggleHistory();
     assert.equal(app.historyExpanded,true);
     await app.toggleHistory();
@@ -44,5 +47,6 @@ test('history disclosure loads the account’s history and cancels stale respons
     app.clearSignedInState();
     assert.equal(app.historyExpanded,false);
     assert.equal(app.historyBrackets.length,0);
+    assert.equal(app.hasBracketHistory,false);
   } finally {app.ngOnDestroy();}
 });

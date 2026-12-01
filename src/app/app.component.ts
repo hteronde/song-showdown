@@ -47,6 +47,7 @@ export class AppComponent implements OnDestroy {
   get upcomingBrackets(): UserBracketLink[] { return this.userBrackets.filter(bracket => bracket.navigationStatus === 'upcoming').sort((a, b) => new Date(a.startAt!).getTime() - new Date(b.startAt!).getTime()); }
   bracketsLoaded = false;
   bracketsError = '';
+  hasBracketHistory = false;
   historyExpanded = false;
   historyLoading = false;
   historyError = '';
@@ -61,6 +62,7 @@ export class AppComponent implements OnDestroy {
   private bracketsPage: Pick<BracketsPageComponent, 'showList'> | null = null;
 
   async toggleHistory(): Promise<void> {
+    if (!this.hasBracketHistory) return;
     if (this.historyExpanded) {
       this.closeHistoryMenu();
       return;
@@ -191,6 +193,7 @@ export class AppComponent implements OnDestroy {
     if (this.bracketRefreshTimer) clearInterval(this.bracketRefreshTimer);
     this.bracketRefreshTimer = undefined;
     this.userBrackets = [];
+    this.hasBracketHistory = false;
     this.closeHistoryMenu();
     this.historyBrackets = [];
     this.historyError = '';
@@ -263,9 +266,11 @@ export class AppComponent implements OnDestroy {
   private async loadUserBrackets(): Promise<void> {
     const version = ++this.bracketLoadVersion;
     try {
-      const brackets = await this.userBracketsApi.getParticipating();
+      const {brackets, hasBracketHistory} = await this.userBracketsApi.getParticipating();
       if (version === this.bracketLoadVersion && this.isSignedIn) {
         this.userBrackets = brackets;
+        this.hasBracketHistory = hasBracketHistory;
+        if (!hasBracketHistory && this.historyExpanded) this.closeHistoryMenu();
         this.bracketsLoaded = true;
         this.bracketsError = '';
       }

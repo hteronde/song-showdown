@@ -72,6 +72,25 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
     const a=families[0],b=families[1];
     const vote=(br,user,index=0,entry=br.entries[index*2])=>http(`/api/matchups/${br.matches[index]}/votes`,{cookie:user.cookie,method:'POST',body:{userId:user.id,selectedEntryId:entry,comment:'Test vote'}});
 
+    await t.test('sidebar history requires accepted participation in a completed bracket',async()=>{
+      const br=await bracket(a);
+      const eligible=async()=>{
+        const response=await http('/api/my/brackets',{cookie:a.member.cookie});
+        assert.equal(response.status,200);
+        return response.body.hasBracketHistory;
+      };
+      assert.equal(await eligible(),false);
+      await db.pool.execute("UPDATE bracket_members SET invitation_status='pending' WHERE bracket_id=? AND user_id=?",[br.id,a.member.id]);
+      await db.pool.execute("UPDATE brackets SET completed_at=NOW(6) WHERE bracket_id=?",[br.id]);
+      assert.equal(await eligible(),false);
+      await db.pool.execute("UPDATE bracket_members SET invitation_status='accepted',non_finale_participant=FALSE,finale_participant=FALSE WHERE bracket_id=? AND user_id=?",[br.id,a.member.id]);
+      assert.equal(await eligible(),false);
+      await db.pool.execute('UPDATE bracket_members SET finale_participant=TRUE WHERE bracket_id=? AND user_id=?',[br.id,a.member.id]);
+      assert.equal(await eligible(),true);
+      await db.pool.execute('UPDATE brackets SET completed_at=NULL WHERE bracket_id=?',[br.id]);
+      assert.equal(await eligible(),false);
+    });
+
     await t.test('bracket history returns the assigned artist for both sides of a matchup',async()=>{
       const br=await bracket(a,{complete:true});
       const path=`/api/brackets/${br.id}`;

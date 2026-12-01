@@ -775,7 +775,13 @@ const server = createServer(async (request, response) => {
            AND (bm.invitation_status<>'declined' OR b.start_at>NOW())
            AND (${effectiveBracketStatus}='active' OR b.start_at>NOW() OR bm.invitation_status='pending')
          ORDER BY b.start_at DESC,b.created_at DESC`,[authenticatedUser.userId]);
-      send(200,{brackets});
+      const [[history]]=await pool.execute(`SELECT EXISTS (
+        SELECT 1 FROM bracket_members bm JOIN brackets b ON b.bracket_id=bm.bracket_id AND b.family_id=bm.family_id
+        WHERE bm.user_id=? AND bm.invitation_status='accepted'
+          AND (bm.non_finale_participant=TRUE OR bm.finale_participant=TRUE)
+          AND (b.status='complete' OR b.completed_at IS NOT NULL)
+      ) AS hasBracketHistory`,[authenticatedUser.userId]);
+      send(200,{brackets,hasBracketHistory:!!Number(history.hasBracketHistory)});
     } catch(error) {
       console.error('Bracket navigation request failed:',error.message);
       send(500,{error:'Could not load your brackets.'});

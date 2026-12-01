@@ -12,8 +12,8 @@ export interface UserBracketLink {
 
 @Injectable({ providedIn: 'root' })
 export class UserBracketsApiService {
-  async getParticipating(signal?: AbortSignal): Promise<UserBracketLink[]> {
-    const payload = await apiRequest<{brackets?: UserBracketLink[]}>('/api/my/brackets', {signal});
-    return payload.brackets ?? [];
+  async getParticipating(signal?: AbortSignal): Promise<{brackets: UserBracketLink[]; hasBracketHistory: boolean}> {
+    const payload = await apiRequest<{brackets?: UserBracketLink[]; hasBracketHistory?: boolean}>('/api/my/brackets', {signal});
+    return {brackets: payload.brackets ?? [], hasBracketHistory: payload.hasBracketHistory === true};
   }
 }
