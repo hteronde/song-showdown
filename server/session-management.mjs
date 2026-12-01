@@ -56,9 +56,9 @@ export async function getManagedSessions(c,bracketId,familyId,lock=false) {
   });
   return {isDraft:bracket.storedStatus==='draft',effectiveAt:effectiveNow.toISOString(),bracketId:Number(bracketId),startAt:bracket.startAt,status:bracket.status,noTimer:bracket.duration==null,paused:!!bracket.pausedAt,revision:sessionRevision(sessions),sessions:rows};
 }
-export async function saveManagedSessions(c,bracketId,familyId,input) {
+export async function saveManagedSessions(c,bracketId,familyId,input,{allowCompleted=false}={}) {
   const current=await getManagedSessions(c,bracketId,familyId,true);
-  if(current.status==='complete')throw fail(409,'Sessions cannot be edited after the bracket is complete.');
+  if(current.status==='complete'&&!allowCompleted)throw fail(409,'Sessions cannot be edited after the bracket is complete.');
   if(input?.revision!==current.revision)throw fail(409,'Session dates or results changed while this form was open. Close and reopen the bracket form before saving.');
   if(!current.sessions.length)throw fail(409,'Complete the bracket setup to generate its sessions first.');
   const changes=validateSessionDates(input.sessions,current.sessions,current.noTimer);
@@ -69,7 +69,7 @@ export async function saveManagedSessions(c,bracketId,familyId,input) {
   return getManagedSessions(c,bracketId,familyId);
 }
 
-export async function applySubmittedSessionSchedule(c,bracketId,familyId,schedule) {
+export async function applySubmittedSessionSchedule(c,bracketId,familyId,schedule,options) {
   if(schedule===undefined)return;
   const current=await getManagedSessions(c,bracketId,familyId,true);
   if(!Array.isArray(schedule)||schedule.length!==current.sessions.length)throw fail(400,'The session schedule must match the selected bracket size and matchups per session.');
@@ -83,5 +83,5 @@ export async function applySubmittedSessionSchedule(c,bracketId,familyId,schedul
     if(!row)throw fail(400,'The session schedule must include every voting week.');
     return {weekId:Number(session.weekId),opensAt:row.opensAt,closesAt:row.closesAt};
   });
-  return saveManagedSessions(c,bracketId,familyId,{revision:current.revision,sessions:dates});
+  return saveManagedSessions(c,bracketId,familyId,{revision:current.revision,sessions:dates},options);
 }

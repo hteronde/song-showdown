@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {validateSessionDates,sessionRevision,saveManagedSessions} from './session-management.mjs';
+import {validateSessionDates,sessionRevision,saveManagedSessions,applySubmittedSessionSchedule} from './session-management.mjs';
 const sessions=[{weekId:1,weekNumber:1,opensAt:'2026-11-05T10:00:00Z',closesAt:'2026-11-05T11:00:00Z',decidedCount:2},{weekId:2,weekNumber:2,opensAt:'2026-11-05T11:00:00Z',closesAt:'2026-11-05T13:00:00Z',decidedCount:0}];
 const dates=sessions.map(({weekId,opensAt,closesAt})=>({weekId,opensAt,closesAt}));const now=new Date('2026-11-05T12:00:00Z');
 test('session dates allow adjacent windows and reject invalid dates, order, overlap, and missing sessions',()=>{
@@ -39,4 +39,27 @@ test('online session edits are not constrained by hidden in-person finale window
 test('completed brackets reject session-date updates without writes',async()=>{
  const calls=[];const c={async execute(sql){calls.push(sql);if(sql.includes('FROM brackets b'))return [[{bracketId:4,status:'complete',duration:60,startAt:'2026-11-05T10:00:00Z',pausedAt:null,finaleStartRound:null}]];if(sql.includes('FROM bracket_weeks w'))return [sessions];throw new Error('Unexpected write');}};
  await assert.rejects(saveManagedSessions(c,4,9,{revision:sessionRevision(sessions),sessions:dates}),error=>error.status===409&&/complete/.test(error.message));assert.ok(calls.every(sql=>sql.startsWith('SELECT')));
+});
+
+test('super session edits save historical dates on completed brackets through both save paths',async()=>{
+ const bracket={bracketId:4,status:'complete',storedStatus:'complete',duration:60,startAt:dates[0].opensAt,pausedAt:null,finaleStartRound:null};
+ const changed=[{...dates[0],opensAt:'2026-11-05T09:30:00Z'},dates[1]];
+ const writes=[];
+ const c={async execute(sql,args){
+  if(sql.includes('FROM brackets b'))return [[bracket]];
+  if(sql.includes('FROM bracket_weeks w'))return [sessions];
+  writes.push({sql,args});
+  return [{}];
+ }};
+ const options={allowCompleted:true};
+ for(const save of [
+  ()=>saveManagedSessions(c,4,9,{revision:sessionRevision(sessions),sessions:changed},options),
+  ()=>applySubmittedSessionSchedule(c,4,9,changed.map((date,i)=>({...date,weekNumber:i+1})),options)
+ ]) {
+  writes.length=0;
+  assert.equal((await save()).status,'complete');
+  assert.equal(writes.length,3);
+  assert.equal(writes[0].args[0].toISOString(),changed[0].opensAt.replace('Z','.000Z'));
+  assert.ok(writes.every(({sql})=>!sql.includes('SET status')&&!sql.includes('winner_entry_id')));
+ }
 });

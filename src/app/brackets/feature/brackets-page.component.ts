@@ -899,8 +899,9 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
     }
     @ViewChild('sessionSettingsDialog')
     sessionSettingsDialog?: ElementRef<HTMLDialogElement>;
+    get canEditSessionSettings(): boolean { return this.isSuper || this.editingStatus !== 'complete'; }
     openSessionSettings(): void {
-        if (this.editingStatus === 'complete')
+        if (!this.canEditSessionSettings)
             return;
         this.clearSessionToast();
         this.updateSessionPreview();
@@ -996,7 +997,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         if (this.sessionToastTimer)
             clearTimeout(this.sessionToastTimer);
     }
-    get canSaveSessionDates(): boolean { return this.editingStatus !== 'complete' && this.sessions.length > 0; }
+    get canSaveSessionDates(): boolean { return this.canEditSessionSettings && this.sessions.length > 0; }
     private sessionSettingsPayload(): Record<string, unknown> {
         return { songCount: this.songCount, startAt: this.startAt ? new Date(this.startAt).toISOString() : null, songsPerSession: this.songsPerSession, sessionDurationMinutes: this.currentSessionSettings().minutes, durationValue: this.durationValue, durationUnit: this.durationUnit, finaleAt: this.finaleDate || null, finaleStartRound: this.finaleStartRound, sessionSchedule: this.sessionSchedulePayload() };
     }

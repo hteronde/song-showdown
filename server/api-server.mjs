@@ -541,7 +541,7 @@ const server = createServer(async (request, response) => {
         const bracketId=Number(sessionsRoute[1]);
         if(request.method==='GET'){try{const data=await getManagedSessions(pool,bracketId,familyId);const matchups=await getSessionPlaylistMatchups(pool,bracketId);send(200,{...data,sessions:data.sessions.map(session=>({...session,matchups:matchups.filter(match=>match.weekNumber===session.weekNumber)}))});}catch(error){send(error.status||400,{error:error.message});}return;}
         const input=await readJson(request),connection=await pool.getConnection();
-        try{await connection.beginTransaction();const result=await saveManagedSessions(connection,bracketId,familyId,input);await connection.commit();send(200,result);}
+        try{await connection.beginTransaction();const result=await saveManagedSessions(connection,bracketId,familyId,input,{allowCompleted:authenticatedUser.user_role==='super'});await connection.commit();send(200,result);}
         catch(error){await connection.rollback();send(error.status||400,{error:error.message});}
         finally{connection.release();}return;
       }
@@ -646,7 +646,7 @@ const server = createServer(async (request, response) => {
               await saveAutomaticEmailSetting(connection,id,input.automaticEmailsDisabled);
               if (input.logoUrl !== undefined) await connection.execute('UPDATE brackets SET logo_url=? WHERE bracket_id=?',[logoUrl,id]);
               await connection.execute("UPDATE brackets SET status=CASE WHEN status='draft' THEN 'active' ELSE status END,draft_settings=NULL WHERE bracket_id=?",[id]);
-              await applySubmittedSessionSchedule(connection,id,familyId,input.sessionSchedule);
+              await applySubmittedSessionSchedule(connection,id,familyId,input.sessionSchedule,{allowCompleted:authenticatedUser.user_role==='super'});
               await saveSessionPlaylists(connection,id,sessionPlaylists);
               await saveBracketRoles(connection,id,participants,input.participantRoles,authenticatedUser.user_role==='super');
               await connection.commit(); const invitations=await sendInvitations(pool,id); send(200,{bracketId:id,saved:true,historyPreserved:true,invitations}); return;
@@ -728,7 +728,7 @@ const server = createServer(async (request, response) => {
           }
           for(let r=0;r<roundCount-1;r++) for(let i=0;i<matchIdsByRound[r].length;i++) await connection.execute('UPDATE matchups SET next_matchup_id=?,next_slot=? WHERE matchup_id=?',[matchIdsByRound[r+1][Math.floor(i/2)],i%2===0?'A':'B',matchIdsByRound[r][i]]);
           if(randomSettings.mode!=='none') await connection.execute('UPDATE bracket_rounds SET randomized_at=NOW(6) WHERE bracket_id=? AND round_number=1',[id]);
-          await applySubmittedSessionSchedule(connection,id,familyId,input.sessionSchedule);
+          await applySubmittedSessionSchedule(connection,id,familyId,input.sessionSchedule,{allowCompleted:authenticatedUser.user_role==='super'});
               await saveSessionPlaylists(connection,id,sessionPlaylists);
           await saveBracketRoles(connection,id,participants,input.participantRoles,authenticatedUser.user_role==='super');
               await connection.commit(); const invitations=await sendInvitations(pool,id); send(isUpdate?200:201,{bracketId:id,saved:true,invitations}); return;
