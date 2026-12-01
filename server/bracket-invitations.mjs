@@ -9,7 +9,7 @@ export function invitationEmail(invite, appUrl) {
   return {
     to: invite.email,
     subject: `You're invited: ${invite.title}`,
-    text: `You're invited to join ${invite.title}!\n\nTheme: ${invite.artist}\nStarts: ${date} (America/Chicago)\n\nOpen the bracket invitation to accept or decline:\n${link}\n\nSign in with this email address. If this is your first visit, choose “First time? Request a password link” to set up your password. Songs, matchups, and other bracket details stay hidden until you accept.\n\nIf you decline, you will not participate in this bracket.`
+    text: `You're invited to join ${invite.title}!\n\nTheme: ${invite.artist}\nStarts: ${date} (America/Chicago)\n\nOpen the bracket invitation to accept or decline:\n${link}\n\nSign in with this email address. If this is your first visit, choose “Set up your password” to set up your password. Songs, matchups, and other bracket details stay hidden until you accept.\n\nIf you decline, you will not participate in this bracket.`
   };
 }
 

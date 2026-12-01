@@ -107,15 +107,11 @@ export class AppComponent implements OnDestroy {
         if (this.authMode !== 'reset') {
           if (!this.username.trim()) { this.authError = 'Enter your email address.'; return; }
           await this.authApi.requestPasswordReset(this.username);
-          this.authNotice = this.authMode === 'setup'
-            ? 'If an account matches that email, a password setup link has been sent. The link expires in 30 minutes.'
-            : 'If an account matches that email, a reset link has been sent. The link expires in 30 minutes.';
+          this.authNotice = 'If an account matches that email, you’ll receive a password link. Check your inbox and spam folder. The link expires in 30 minutes.';
         } else {
           await this.authApi.resetPassword(this.resetToken, this.password);
-          this.resetToken = '';
-          window.history.replaceState(null, '', window.location.pathname + window.location.search);
           this.setAuthMode('login');
-          this.authNotice = 'Your password has been reset. Log in with your new password.';
+          this.authNotice = 'Password saved. Log in to continue.';
         }
       } catch (error) { this.authError = error instanceof Error ? error.message : 'Could not reset your password.'; }
       finally { this.authBusy = false; this.changeDetector.detectChanges(); }
@@ -168,6 +164,10 @@ export class AppComponent implements OnDestroy {
   }
 
   setAuthMode(mode: 'login' | 'setup' | 'forgot' | 'reset'): void {
+    if (this.authMode === 'reset' && mode !== 'reset') {
+      this.resetToken = '';
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
     this.authMode = mode;
     this.authNotice = '';
     this.authError = '';
