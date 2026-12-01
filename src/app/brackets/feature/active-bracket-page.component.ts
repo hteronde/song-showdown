@@ -37,6 +37,12 @@ export class ActiveBracketPageComponent implements OnInit, OnDestroy {
     private readonly voteDrafts = new VoteDrafts();
     private readonly requests = new BracketRequests();
     data: ActiveBracketVotingData | null = null;
+    get invitationTally(): {accepted: number; pending: number; declined: number} {
+        const tally = {accepted: 0, pending: 0, declined: 0};
+        for (const invitation of this.data?.invitationStatuses ?? [])
+            tally[invitation.status]++;
+        return tally;
+    }
     get sessionPlaylists(): NonNullable<ActiveBracketVotingData['playlists']> {
         const data = this.data;
         if (!data) return [];

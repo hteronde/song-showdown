@@ -21,6 +21,46 @@
   font-weight: 600;
 }
 
+.upcoming-invitations {
+  margin-top: 28px;
+  padding: 20px;
+  text-align: left;
+  border: 1px solid #deddd3;
+  border-radius: 12px;
+  background: #fffdf7;
+}
+
+.upcoming-invitations h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.invitation-tally {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.upcoming-invitations table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.upcoming-invitations th,
+.upcoming-invitations td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e9e3d7;
+  overflow-wrap: anywhere;
+}
+
+.upcoming-invitations th[scope="row"] {
+  font-weight: 500;
+}
+
 .next-session-end {
   display: flex;
   flex-direction: column;

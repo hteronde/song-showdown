@@ -57,6 +57,7 @@ export interface ActiveBracketVotingData {
   canParticipateOnline?: boolean;
   isUpcoming?: boolean;
   playlists?:SessionPlaylist[];
+  invitationStatuses?: Array<{userId: number; displayName: string; status: 'accepted' | 'declined' | 'pending'}>;
   awaitingFinale: boolean;
   canViewBallots: boolean;
   ballotEditingRound: number | null;

@@ -3,6 +3,22 @@
     <h1>We look forward to you participating in this bracket!</h1>
     <p>Please come back on <time [attr.datetime]="bracketData.bracket.startAt">{{ bracketData.bracket.startAt | date:'fullDate' }} at {{ bracketData.bracket.startAt | date:'shortTime' }}</time> (your local time) and cast your first vote.</p>
     <ng-container *ngTemplateOutlet="playlistLinks"></ng-container>
+    <section class="upcoming-invitations" *ngIf="bracketData.invitationStatuses as invitations" aria-labelledby="upcoming-invitations-title">
+      <h2 id="upcoming-invitations-title">Participant invitations</h2>
+      @let tally = invitationTally;
+      <ul class="invitation-tally" aria-label="Invitation totals">
+        <li><strong>{{ tally.accepted }}</strong> Accepted</li>
+        <li><strong>{{ tally.pending }}</strong> Pending</li>
+        <li><strong>{{ tally.declined }}</strong> Declined</li>
+      </ul>
+      <p *ngIf="!invitations.length">No participants have been invited yet.</p>
+      <table *ngIf="invitations.length" aria-labelledby="upcoming-invitations-title">
+        <thead><tr><th scope="col">Participant</th><th scope="col">Status</th></tr></thead>
+        <tbody><tr *ngFor="let invitation of invitations">
+          <th scope="row">{{ invitation.displayName }}</th><td>{{ invitation.status | titlecase }}</td>
+        </tr></tbody>
+      </table>
+    </section>
   </section>
   <ng-template #playlistLinks>
   <div class="notice-bar" *ngIf="sessionPlaylists.length && !isComplete"><span class="notice-icon">♫</span><span>Listen along: <ng-container *ngFor="let playlist of sessionPlaylists; let last=last"><a [href]="playlist.playlistUrl" target="_blank" rel="noopener noreferrer">{{ playlist.playlistName }} ↗</a><span *ngIf="!last"> · </span></ng-container></span></div>

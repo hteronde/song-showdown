@@ -577,6 +577,7 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       const invitation=(await http(`/api/brackets/${br.id}/invitation`,{cookie:a.member.cookie})).body;
       assert.equal(invitation.invitationStatus,'accepted');assert.equal(invitation.canAccess,true);
       const view=await http(`/api/brackets/${br.id}/voting`,{cookie:a.member.cookie});assert.equal(view.status,200);assert.equal(view.body.isUpcoming,true);
+      assert.equal(view.body.invitationStatuses,undefined);
       assert.equal((await vote(br,a.member)).status,409);
       const listed=(await http('/api/my/brackets',{cookie:a.member.cookie})).body.brackets.find(row=>row.bracketId===br.id);assert.equal(listed.navigationStatus,'upcoming');
       const [[member]]=await db.pool.execute('SELECT invitation_delivery,invitation_sent_at,invitation_responded_at,bracket_role FROM bracket_members WHERE bracket_id=? AND user_id=?',[br.id,a.member.id]);
@@ -588,6 +589,13 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       const login=await http('/api/auth/login',{method:'POST',body:{username:email,password}});assert.equal(login.status,200);
       const commissionerBody={participantIds:[a.owner.id,a.member.id,Number(actor.insertId)],invitationChanges:[{userId:a.member.id,previousStatus:'accepted',status:'declined'}]};
       assert.equal((await http(path,{cookie:login.cookie,method:'PUT',body:commissionerBody})).status,200);
+      const commissionerView=await http(`/api/brackets/${br.id}/voting`,{cookie:login.cookie});
+      assert.equal(commissionerView.status,200);
+      assert.equal(commissionerView.body.isUpcoming,true);
+      assert.equal(commissionerView.body.isCommissioner,true);
+      assert.ok(commissionerView.body.invitationStatuses.some(row=>row.userId===a.member.id && row.status==='declined'));
+      assert.ok(commissionerView.body.invitationStatuses.some(row=>row.userId===Number(actor.insertId) && row.status==='accepted'));
+      assert.ok(commissionerView.body.invitationStatuses.every(row=>!Object.hasOwn(row,'email')));
       assert.equal((await http(`/api/brackets/${br.id}/voting`,{cookie:a.member.cookie})).status,404);
       assert.equal((await http('/api/my/brackets',{cookie:a.member.cookie})).body.brackets.find(row=>row.bracketId===br.id)?.navigationStatus,'upcoming');
       assert.equal((await http(path,{cookie:login.cookie,method:'PUT',body:{...commissionerBody,invitationChanges:body.invitationChanges}})).status,200);
@@ -595,6 +603,8 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       assert.equal((await http(path,{cookie:login.cookie,method:'PUT',body:{...commissionerBody,invitationChanges:[{userId:a.member.id,previousStatus:'accepted',status:'invalid'}]}})).status,400);
       // Stale edits must not override a fresh invitation or accept someone just added.
       await db.pool.execute("UPDATE bracket_members SET invitation_status='pending' WHERE bracket_id=? AND user_id=?",[br.id,a.member.id]);
+      const pendingView=await http(`/api/brackets/${br.id}/voting`,{cookie:login.cookie});
+      assert.ok(pendingView.body.invitationStatuses.some(row=>row.userId===a.member.id && row.status==='pending'));
       assert.equal((await http(path,{cookie:a.owner.cookie,method:'PUT',body})).status,409);
       await db.pool.execute('DELETE FROM bracket_members WHERE bracket_id=? AND user_id=?',[br.id,a.member.id]);
       assert.equal((await http(path,{cookie:a.owner.cookie,method:'PUT',body})).status,409);

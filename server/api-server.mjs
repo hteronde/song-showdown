@@ -929,7 +929,10 @@ const server = createServer(async (request, response) => {
       }
 
       if (bracketRows[0].isUpcoming) {
-        send(200, { bracket: bracketRows[0], isUpcoming: true, weeks: [], playlists: (await getSessionPlaylists(pool,bracketId)).filter(playlist=>playlist.weekNumber===null),
+        const invitationStatuses = bracketAccess?.canManage
+          ? (await listBracketInvitations(pool,bracketId)).map(({userId,displayName,status})=>({userId,displayName,status}))
+          : undefined;
+        send(200, { invitationStatuses, bracket: bracketRows[0], isUpcoming: true, weeks: [], playlists: (await getSessionPlaylists(pool,bracketId)).filter(playlist=>playlist.weekNumber===null),
           finaleModeActive: false, awaitingFinale: false, canViewBallots: false,
           currentWeekNumber: null, canManage:!!bracketAccess?.canManage, isCommissioner:!!Number(bracketAccess?.isCommissioner), ballotEditingRound: null });
         return;
