@@ -98,7 +98,7 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
     @ViewChild(AdminBallotEditorComponent)
     ballotEditor?: AdminBallotEditorComponent;
     ballotEditingRound = 1;
-    canEditHistoryBallots(match: PastMatch): boolean { return this.isAdmin && match.roundNumber >= this.ballotEditingRound - 1 && match.roundNumber <= this.ballotEditingRound; }
+    canEditHistoryBallots(match: PastMatch): boolean { return this.isAdmin && match.roundNumber >= this.ballotEditingRound - 1 && (match.roundNumber <= this.ballotEditingRound || (this.selectedBracket?.status !== 'complete' && match.winnerEntryId == null)); }
     editHistoryMatch(match: PastMatch): void {
         if (!this.canEditHistoryBallots(match) || !this.selectedBracket)
             return;
@@ -275,6 +275,7 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
                     reportedVoteCountA: match.reportedVoteCountA,
                     reportedVoteCountB: match.reportedVoteCountB,
                     tieExplanation: match.tieExplanation,
+                    tieOverrideExplanation: match.tieOverrideExplanation,
                     randomTiebreakerVoteEntryId: match.randomTiebreakerVoteEntryId,
                     selectedEntryId: match.selectedEntryId,
                     ballots: match.ballots,

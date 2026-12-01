@@ -1,5 +1,5 @@
 import { AdminBallotsApiService } from '../data-access/admin-ballots-api.service';
-import { AdminBallotEditorData, TieBreakSelection } from '../data-access/admin-ballots.model';
+import { AdminBallotEditorData, BallotPerson, TieBreakSelection } from '../data-access/admin-ballots.model';
 import { ApiError, isApiCancelled } from '../../shared/data-access/api-client';
 import { SongAlbumArtComponent } from './song-album-art.component';
 import { CommonModule } from '@angular/common';
@@ -26,25 +26,28 @@ import { FormsModule } from '@angular/forms';
           <button type="button" class="primary" [disabled]="saving" (click)="close()">Close</button>
           <button type="button" *ngIf="unresolvedTie" [disabled]="saving" (click)="openCurrentBallots()">Resolve tie</button>
         </div>
-        <section class="finale-scoreboard" *ngIf="match.inFinale && !revealing" aria-label="Live finale vote count">
-          @let tally = liveFinaleTally;
-          <div class="finale-scoreboard-heading">
+        <section class="vote-scoreboard" *ngIf="!revealing" aria-label="Live vote count">
+          @let tally = liveVoteTally;
+          <div class="vote-scoreboard-heading">
             <span>Live vote count</span>
-            <span>{{ tally.a + tally.b }} of {{ match.participants.length }} votes entered</span>
+            <span>{{ tally.a + tally.b }} of {{ match.participants.length }} {{ match.inFinale ? 'votes entered' : 'votes submitted' }}</span>
           </div>
-          <div class="finale-scoreboard-scores" aria-live="polite" aria-atomic="true">
+          <div class="vote-scoreboard-scores" aria-live="polite" aria-atomic="true">
             <div><span>{{ match.songATitle }}</span><strong>{{ tally.a + (tally.tiebreaker === 'A' ? 1 : 0) }}</strong><small *ngIf="tally.tiebreaker === 'A'">Includes tiebreaker</small></div>
             <div><span>{{ match.songBTitle }}</span><strong>{{ tally.b + (tally.tiebreaker === 'B' ? 1 : 0) }}</strong><small *ngIf="tally.tiebreaker === 'B'">Includes tiebreaker</small></div>
           </div>
         </section>
-        <p class="help" *ngIf="!revealing">Correct a vote or add a missed vote. Click Save changes to record your selections.</p>
+        <p class="help" *ngIf="!revealing && match.canEdit">Correct a vote or add a missed vote. Click Save changes to record your selections.</p>
         <p class="message" *ngIf="!match.canEdit">{{ match.editRestriction }}</p>
         <form *ngIf="!revealing" (ngSubmit)="save()">
           <fieldset [disabled]="saving || !match.canEdit || confirmReset">
-            <div class="person" *ngFor="let person of match.participants"><span [id]="'voter-label-' + person.userId">{{ person.displayName }}</span>
+            <div class="person" *ngFor="let person of match.participants; trackBy: trackParticipant"><span [id]="'voter-label-' + person.userId">{{ person.displayName }}</span>
               <select *ngIf="!match.inFinale" [attr.aria-labelledby]="'voter-label-' + person.userId" [name]="'participant-' + person.userId" [(ngModel)]="picks[person.userId]">
                 <option [ngValue]="null">No vote</option><option [ngValue]="match.songAEntryId">{{ match.songATitle }}</option><option [ngValue]="match.songBEntryId">{{ match.songBTitle }}</option>
               </select>
+              <small class="saved-choice" *ngIf="!match.inFinale && picks[person.userId] !== person.selectedEntryId">
+                Saved vote: {{ person.selectedEntryId === match.songAEntryId ? match.songATitle : person.selectedEntryId === match.songBEntryId ? match.songBTitle : 'No vote' }}
+              </small>
               <div class="vote-options" *ngIf="match.inFinale" role="radiogroup" [attr.aria-labelledby]="'voter-label-' + person.userId">
                 <label><input type="radio" [name]="'participant-' + person.userId" [value]="match.songAEntryId" [(ngModel)]="picks[person.userId]" [attr.aria-label]="match.songATitle">{{ match.songATitle }}</label>
                 <label><input type="radio" [name]="'participant-' + person.userId" [value]="match.songBEntryId" [(ngModel)]="picks[person.userId]" [attr.aria-label]="match.songBTitle">{{ match.songBTitle }}</label>
@@ -52,24 +55,26 @@ import { FormsModule } from '@angular/forms';
               </div>
             </div>
             <p *ngIf="!match.participants.length">No participants are assigned to this matchup.</p>
-            @let canChooseMethod = match.inFinale || match.isClosed || match.winnerEntryId != null;
+          </fieldset>
+          <fieldset [disabled]="saving || !match.canSetTieBreak || confirmReset">
             <label class="tie-choice">Resolve a tie (zero votes use a random draw)
-              <select name="tie-choice" [(ngModel)]="tiePick" [disabled]="!canChooseMethod && match.tiebreakerOption !== 'admin_pick'">
-                <option [ngValue]="null">{{ match.inFinale ? 'No tie break' : 'Use bracket setting (' + tiebreakerLabels[match.tiebreakerOption] + ')' }}</option>
+              <select name="tie-choice" [(ngModel)]="tiePick">
+                <option [ngValue]="null">{{ match.isFinaleMatchup && match.tiebreakerOption === 'speed' ? 'No automatic tiebreaker' : 'Use bracket setting (' + tiebreakerLabels[match.tiebreakerOption] + ')' }}</option>
                 <option value="admin_vote">Use the admin’s vote (one extra vote)</option>
-                <option *ngIf="canChooseMethod" value="random">Random</option>
-                <option *ngIf="canChooseMethod && match.seedingSize" value="seed">Seed (higher seed wins, #1 beats #2)</option>
-                <option *ngIf="canChooseMethod && match.seedingSize" value="seed_low">Seed (lower seed wins, #2 beats #1)</option>
-                <option [ngValue]="match.songAEntryId">{{ match.songATitle }}</option>
-                <option [ngValue]="match.songBEntryId">{{ match.songBTitle }}</option>
+                <option value="random">Random</option>
+                <option *ngIf="!match.isFinaleMatchup" value="speed">Speed</option>
+                <option *ngIf="match.seedingSize" value="seed">Seed (higher seed wins, #1 beats #2)</option>
+                <option *ngIf="match.seedingSize" value="seed_low">Seed (lower seed wins, #2 beats #1)</option>
+                <option *ngIf="match.canPickTieSong" [ngValue]="match.songAEntryId">{{ match.songATitle }}</option>
+                <option *ngIf="match.canPickTieSong" [ngValue]="match.songBEntryId">{{ match.songBTitle }}</option>
               </select>
-              <small *ngIf="!match.inFinale && canChooseMethod">Random and seed selections apply to this correction.</small>
+              <small *ngIf="!match.canPickTieSong">You can choose a song once both matchup slots are known.</small>
             </label>
           </fieldset>
           <p class="error" *ngIf="error" role="alert">{{ error }}</p>
           <div class="reset-warning" *ngIf="confirmReset" role="alert"><strong>Reset affected later rounds?</strong><p>{{ resetMessage }}</p><p>This cannot be undone. The later participants will need to vote again.</p></div>
           <div class="buttons">
-            <button type="submit" class="primary" [disabled]="loading || saving || !match.canEdit || (!hasChanges && tiePick === (match.tieBreakEntryId ?? null))">{{ saving ? 'Saving…' : confirmReset ? 'Save and reset affected rounds' : 'Save changes' }}</button>
+            <button type="submit" class="primary" [disabled]="loading || saving || !match.canSetTieBreak || ((!match.canEdit || !hasChanges) && tiePick === match.tieBreakSelection)">{{ saving ? 'Saving…' : confirmReset ? 'Save and reset affected rounds' : 'Save changes' }}</button>
             <button type="button" [disabled]="saving" (click)="close()">Cancel</button>
           </div>
         </form>
@@ -80,14 +85,16 @@ import { FormsModule } from '@angular/forms';
   `,
   styles:[`
     .admin-ballot-dialog{box-sizing:border-box;width:min(680px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow-y:auto;border:1px solid #e5e3db;border-radius:6px;background:#fcfbf8;color:#30312b;padding:24px;box-shadow:0 20px 70px #24251e33}.admin-ballot-dialog::backdrop{background:#24251e80}h2{font:600 23px 'Space Grotesk',sans-serif;margin:10px 0 18px}.match-label{font:9px 'DM Mono',monospace;color:#9a674f}.songs{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.songs span{color:#aaa79c;font-size:11px}.help,.message{font-size:12px;line-height:1.6;color:#77776e}fieldset{padding:0;border:0;min-width:0}.person{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,2fr);gap:12px;align-items:center;padding:12px 0;border-top:1px solid #e5e3db;font-size:13px}select{width:100%;padding:10px;border:1px solid #d9d6cb;border-radius:4px;background:#fff;color:#30312b;font:12px 'DM Sans',sans-serif}.tie-choice{display:flex;flex-direction:column;gap:8px;margin:18px 0;font-size:12px}.buttons{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}button{border:1px solid #d9d6cb;background:#fff;border-radius:4px;padding:10px 14px;cursor:pointer;font:11px 'DM Mono',monospace}button.primary{background:#30312b;color:#fff;border-color:#30312b}button:disabled{opacity:.5;cursor:default}.error,.reset-warning{padding:12px;background:#fff0ed;border:1px solid #efc7be;border-radius:4px;color:#9f3324;font-size:12px;line-height:1.6}.reset-warning p{margin:8px 0 0}@media(max-width:420px){.person{grid-template-columns:1fr}}
+    .saved-choice { grid-column: 2; color: #5d554b; }
+    @media(max-width:420px){.saved-choice{grid-column:1}}
     .songs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;margin:16px 0 22px;align-items:start}.song-summary{min-width:0;text-align:center;overflow-wrap:anywhere}.song-summary app-song-album-art{--album-art-size:140px;margin:0 auto 12px}.song-summary strong{display:block;font:600 15px 'Space Grotesk',sans-serif}.song-summary small{display:block;margin-top:5px;color:#77776e;font-size:11px}.songs .song-versus{align-self:center}
-    .finale-scoreboard { position: sticky; top: 0; z-index: 1; padding: 10px 12px; margin: 0 0 14px; border: 1px solid #667b69; border-radius: 6px; background: #334a43; color: #fff8e9; }
-    .finale-scoreboard-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font: 11px 'DM Mono', monospace; color: #e0e8da; }
-    .finale-scoreboard-scores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
-    .finale-scoreboard-scores > div { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 8px; border-radius: 4px; background: #253832; text-align: center; overflow-wrap: anywhere; }
-    .finale-scoreboard-scores span { font-size: 12px; font-weight: 600; }
-    .finale-scoreboard-scores small { font-size: 11px; color: #e0e8da; }
-    .finale-scoreboard-scores strong { font: 700 30px/1 'Space Grotesk', sans-serif; font-variant-numeric: tabular-nums; color: #f4d69a; }
+    .vote-scoreboard { position: sticky; top: 0; z-index: 1; padding: 10px 12px; margin: 0 0 14px; border: 1px solid #667b69; border-radius: 6px; background: #334a43; color: #fff8e9; }
+    .vote-scoreboard-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font: 11px 'DM Mono', monospace; color: #e0e8da; }
+    .vote-scoreboard-scores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+    .vote-scoreboard-scores > div { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 8px; border-radius: 4px; background: #253832; text-align: center; overflow-wrap: anywhere; }
+    .vote-scoreboard-scores span { font-size: 12px; font-weight: 600; }
+    .vote-scoreboard-scores small { font-size: 11px; color: #e0e8da; }
+    .vote-scoreboard-scores strong { font: 700 30px/1 'Space Grotesk', sans-serif; font-variant-numeric: tabular-nums; color: #f4d69a; }
     .winner-reveal{margin:22px 0 8px;padding:28px 20px;min-height:110px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;background:#334a43;border:1px solid #bdad83;border-radius:6px;color:#f8f3e9}.winner-reveal>span:first-child{font:500 21px 'Space Grotesk',sans-serif}.winner-reveal strong{font:700 30px 'Space Grotesk',sans-serif;overflow-wrap:anywhere;color:#f4d69a}.reveal-suspense{font-size:28px;color:#f4d69a;animation:reveal-pulse 1s ease-in-out infinite}@keyframes reveal-pulse{50%{opacity:.25;transform:scale(.8)}}@media(prefers-reduced-motion:reduce){.reveal-suspense{animation:none}}
     .vote-options{display:flex;gap:10px;flex-wrap:wrap}.vote-options label{display:flex;align-items:center;gap:5px;padding:8px 9px;border:1px solid #d9d6cb;border-radius:4px;background:#fff;cursor:pointer;font-size:12px}.vote-options label:has(input:checked){border-color:#66816a;background:#edf2ec}.vote-options input{margin:0;accent-color:#334a43}.song-summary .song-letter{font:10px 'DM Mono',monospace;color:#9a674f;margin:0 0 6px}
     .song-summary .listen-links{font-size:9px;height:auto;min-height:26px;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:7px}
@@ -114,13 +121,58 @@ export class AdminBallotEditorComponent implements OnDestroy {
   private bracketId=0;
   private requestVersion=0;
   private requestController?: AbortController;
-  get liveFinaleTally(): {a: number; b: number; tiebreaker: 'A' | 'B' | null} {
+  private refreshTimer?: ReturnType<typeof setTimeout>;
+
+  trackParticipant(_index:number, person:BallotPerson):number { return person.userId; }
+
+  private stopRequests():void {
+    ++this.requestVersion;
+    clearTimeout(this.refreshTimer);
+    this.requestController?.abort();
+  }
+
+  private scheduleRefresh():void {
+    if (!this.data || this.data.inFinale || this.revealing) return;
+    clearTimeout(this.refreshTimer);
+    this.refreshTimer=setTimeout(() => { void this.refreshBallots(); }, 2000);
+  }
+
+  private async refreshBallots():Promise<void> {
+    const current=this.data, controller=this.requestController, version=this.requestVersion;
+    if (!current || !controller || controller.signal.aborted) return;
+    try {
+      if (this.saving) return;
+      const fresh=await this.ballotsApi.get(this.bracketId,current.matchupId,controller.signal);
+      if (version!==this.requestVersion || this.saving) return;
+
+      const sameSongs=current.songAEntryId===fresh.songAEntryId && current.songBEntryId===fresh.songBEntryId;
+      const priorPicks=new Map(current.participants.map(person=>[person.userId,person.selectedEntryId]));
+      this.picks=Object.fromEntries(fresh.participants.map(person=>{
+        const draft=this.picks[person.userId];
+        const edited=sameSongs && priorPicks.has(person.userId) && draft!==priorPicks.get(person.userId);
+        return [person.userId,edited ? draft : person.selectedEntryId];
+      }));
+      if ((!sameSongs && typeof this.tiePick==='number') || this.tiePick===current.tieBreakSelection) this.tiePick=fresh.tieBreakSelection;
+      if (fresh.revision!==current.revision) this.confirmReset=false;
+      this.data=fresh;
+      this.changeDetector.markForCheck();
+    } catch(error) {
+      if (version===this.requestVersion && error instanceof ApiError && [401,403,404].includes(error.status??0)) {
+        this.data=null;
+        this.error=error.message;
+        this.changeDetector.markForCheck();
+      }
+    } finally {
+      if (version===this.requestVersion) this.scheduleRefresh();
+    }
+  }
+  get liveVoteTally(): {a: number; b: number; tiebreaker: 'A' | 'B' | null} {
     const tally = {a: 0, b: 0, tiebreaker: null as 'A' | 'B' | null};
     const match = this.data;
     if (!match) return tally;
 
     for (const participant of match.participants) {
-      const selectedEntryId = this.picks[participant.userId];
+      const selectedEntryId = match.inFinale ? this.picks[participant.userId] : participant.selectedEntryId;
       if (selectedEntryId === match.songAEntryId) tally.a++;
       else if (selectedEntryId === match.songBEntryId) tally.b++;
     }
@@ -133,8 +185,8 @@ export class AdminBallotEditorComponent implements OnDestroy {
 
   get hasChanges():boolean { return this.data?.participants.some(p=>this.picks[p.userId]!==p.selectedEntryId)??false; }
   async open(bracketId:number,matchupId:number):Promise<void> {
-    const requestVersion=++this.requestVersion;
-    this.requestController?.abort();
+    this.stopRequests();
+    const requestVersion=this.requestVersion;
     this.requestController=new AbortController();
     this.revealing=false;this.revealedWinner='';this.unresolvedTie=false;
     this.bracketId=bracketId;this.data=null;this.picks={};this.error='';this.confirmReset=false;this.tiePick=null;this.loading=true;
@@ -143,34 +195,32 @@ export class AdminBallotEditorComponent implements OnDestroy {
       const payload=await this.ballotsApi.get(bracketId,matchupId,this.requestController.signal);
       if(requestVersion !== this.requestVersion) return;
       this.data=payload;
-      this.tiePick=payload.inFinale
-        ? payload.tiebreakerOption === 'speed' ? null
-          : payload.tiebreakerOption === 'admin_pick' ? 'admin_vote' : payload.tiebreakerOption
-        : payload.tieBreakEntryId??null;
+      this.tiePick=payload.tieBreakSelection;
       for(const person of payload.participants) this.picks[person.userId]=person.selectedEntryId;
+      this.scheduleRefresh();
     } catch(error) {if(requestVersion === this.requestVersion && !isApiCancelled(error)) this.error=error instanceof Error?error.message:'Could not load ballots.';}
     finally {if(requestVersion === this.requestVersion) {this.loading=false;this.changeDetector.markForCheck();}}
   }
-  ngOnDestroy():void {++this.requestVersion;this.requestController?.abort();}
+  ngOnDestroy():void {this.stopRequests();}
   cancel(event: Event):void {if(this.saving) event.preventDefault(); else this.close();}
-  close():void {if(!this.saving) {++this.requestVersion;this.requestController?.abort();this.dialog?.nativeElement.close();}}
+  close():void {if(!this.saving) {this.stopRequests();this.dialog?.nativeElement.close();}}
   async openCurrentBallots():Promise<void> {
     if(this.data && !this.saving) await this.open(this.bracketId,this.data.matchupId);
   }
   async save():Promise<void> {
-    if(!this.data||!this.data.canEdit||this.saving) return;
+    if(!this.data||!this.data.canSetTieBreak||this.saving) return;
     this.saving=true;this.error='';
     try {
       const payload=await this.ballotsApi.save(this.bracketId,this.data.matchupId,{
         revision:this.data.revision,
-        ballots:this.data.participants.filter(p=>this.picks[p.userId]!==p.selectedEntryId).map(p=>({userId:p.userId,selectedEntryId:this.picks[p.userId]})),
+        ballots:this.data.canEdit ? this.data.participants.filter(p=>this.picks[p.userId]!==p.selectedEntryId).map(p=>({userId:p.userId,selectedEntryId:this.picks[p.userId]})) : [],
         tieBreakEntryId:this.tiePick,
         resetLaterRounds:this.confirmReset
       },this.requestController?.signal);
       const matchupId = this.data.matchupId;
-      if (this.data.inFinale) {
+      if (this.data.inFinale && this.data.canEdit) {
         const version = this.requestVersion;
-        const randomTie = this.tiePick === 'random' && payload.winnerEntryId != null
+        const randomTie = payload.randomTiebreakerVoteEntryId != null && (this.tiePick === 'random' || (this.tiePick == null && this.data.tiebreakerOption === 'random')) && payload.winnerEntryId != null
           && payload.participantVotesA === payload.participantVotesB;
         this.revealVotesA = payload.participantVotesA;
         this.revealVotesB = payload.participantVotesB;
@@ -194,6 +244,7 @@ export class AdminBallotEditorComponent implements OnDestroy {
         this.saved.emit(matchupId);
         return;
       }
+      this.stopRequests();
       this.dialog?.nativeElement.close();this.revealing=false;this.saved.emit(matchupId);
     } catch(error) {
       if(error instanceof ApiError && error.requiresReset) {this.confirmReset=true;this.resetMessage=error.message;}

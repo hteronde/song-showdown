@@ -1,6 +1,29 @@
 import { randomInt } from 'node:crypto';
 export const tiebreakerOptions = ['random', 'seed', 'seed_low', 'admin_pick', 'speed'];
 
+export const automaticTieMethods = ['random', 'seed', 'seed_low', 'speed'];
+
+export function matchupTieOverride(selection) {
+  return typeof selection === 'number' ? 'song' : selection ?? null;
+}
+
+export function matchupTieOverrideExplanation(row) {
+  const labels = {
+    random: 'Random draw',
+    speed: 'Speed',
+    seed: 'Higher-ranked seed',
+    seed_low: 'Lower-ranked seed',
+    admin_vote: 'Admin vote'
+  };
+  if (row.tieOverride === 'song') {
+    const song = Number(row.adminTieBreakEntryId) === Number(row.songAEntryId) ? row.songATitle
+      : Number(row.adminTieBreakEntryId) === Number(row.songBEntryId) ? row.songBTitle : null;
+    return song ? `The commissioner selected “${song}” to advance if this matchup is tied.` : null;
+  }
+  const label = labels[row.tieOverride];
+  return label ? `The commissioner selected ${label} as the tiebreaker for this matchup.` : null;
+}
+
 export function validateSeedTiebreaker(option, seedingSize) {
   if (['seed','seed_low'].includes(option) && seedingSize == null) throw new Error('Select Use Seeds before choosing a seed tiebreaker.');
 }

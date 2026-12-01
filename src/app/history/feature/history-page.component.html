@@ -107,6 +107,7 @@
     <h2 id="history-votes-title">Matchup details</h2>
     <p class="no-vote-history" *ngIf="match.winnerEntryId == null">Winner pending.</p>
     <div class="history-vote-tally" *ngIf="(match.voteCountA || 0) + (match.voteCountB || 0) > 0 || match.ballots.length || match.reportedVoteCountA != null">{{ matchTally(match) }} <span class="random-tie-badge" *ngIf="match.tieExplanation">TIE</span></div>
+    <p class="random-tie-note" *ngIf="match.tieOverrideExplanation">{{ match.tieOverrideExplanation }}</p>
     <p class="random-tie-note" *ngIf="match.tieExplanation">{{ match.tieExplanation }}</p>
     <p class="no-vote-history" *ngIf="!canViewBallots">Voting is anonymous. You can see your own vote; other participants’ votes are hidden.</p>
     <p class="no-vote-history" *ngIf="canViewBallots && match.reportedVoteCountA != null">Historical totals are preserved. Only voters whose choices are known are listed below.</p>

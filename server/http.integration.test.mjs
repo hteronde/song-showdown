@@ -119,6 +119,40 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       assert.equal(recorded.justSubmitted,1);
     });
 
+    await t.test('commissioners can set and disclose tiebreakers for open and future matchups',async()=>{
+      const br=await bracket(a);
+      const path=id=>`/api/admin/brackets/${br.id}/matchups/${id}/ballots`;
+      const cookie=a.owner.cookie;
+      const save=async (id,tieBreakEntryId)=>{
+        const loaded=await http(path(id),{cookie});
+        assert.equal(loaded.status,200);
+        const result=await http(path(id),{cookie,method:'PUT',body:{revision:loaded.body.revision,ballots:[],tieBreakEntryId}});
+        assert.equal(result.status,200,JSON.stringify(result.body));
+        assert.equal(result.body.winnerEntryId,null);
+      };
+      const [openId,,futureId]=br.matches;
+      const future=await http(path(futureId),{cookie});
+      assert.equal(future.body.canEdit,false);
+      assert.equal(future.body.canSetTieBreak,true);
+      assert.equal(future.body.canPickTieSong,false);
+      const invalid=await http(path(futureId),{cookie,method:'PUT',body:{revision:future.body.revision,ballots:[],tieBreakEntryId:br.entries[0]}});
+      assert.equal(invalid.status,400);
+      await save(futureId,'speed');
+      assert.equal((await http(path(futureId),{cookie})).body.tieBreakSelection,'speed');
+      await save(openId,br.entries[1]);
+      const visible=await http(`/api/brackets/${br.id}/voting`,{cookie:a.member.cookie});
+      const matches=visible.body.weeks.flatMap(week=>week.matchups);
+      assert.match(matches.find(match=>match.matchupId===openId).tieOverrideExplanation,/commissioner selected “Song/);
+      assert.match(matches.find(match=>match.matchupId===futureId).tieOverrideExplanation,/commissioner selected Speed/);
+      assert.equal((await vote(br,a.owner,0,br.entries[0])).status,200);
+      assert.equal((await vote(br,a.member,0,br.entries[1])).status,200);
+      const advanced=await http(`/api/admin/brackets/${br.id}/advance-week`,{cookie,method:'POST',body:{weekId:br.weeks[0],nextClosesAt:null}});
+      assert.equal(advanced.status,200,JSON.stringify(advanced.body));
+      const [[result]]=await db.pool.execute('SELECT winner_entry_id,decided_tiebreaker FROM matchups WHERE matchup_id=?',[openId]);
+      assert.equal(Number(result.winner_entry_id),br.entries[1]);
+      assert.equal(result.decided_tiebreaker,'admin_pick');
+    });
+
     await t.test('custom bracket email is scoped to managers and accepted participants',async()=>{
       const family=families[0], other=families[1], br=await bracket(family);
       const path=`/api/admin/brackets/${br.id}/email`;

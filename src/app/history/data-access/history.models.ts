@@ -22,6 +22,7 @@ export interface PastMatch {
   reportedVoteCountA?: number | null;
   reportedVoteCountB?: number | null;
   tieExplanation?: string | null;
+  tieOverrideExplanation?: string | null;
   randomTiebreakerVoteEntryId: number | null;
   ballots: Array<{ userId: number | null; displayName?: string; selectedEntryId: number }>;
 }
@@ -86,6 +87,7 @@ export interface BracketHistoryResponse {
   reportedVoteCountA?: number | null;
   reportedVoteCountB?: number | null;
       tieExplanation?: string | null;
+      tieOverrideExplanation?: string | null;
       randomTiebreakerVoteEntryId: number | null;
       ballots: Array<{ userId: number | null; displayName?: string; selectedEntryId: number }>;
     }>;

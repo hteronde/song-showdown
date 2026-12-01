@@ -1,5 +1,5 @@
 import {getManagedSessions,validateSessionDates} from './session-management.mjs';
-import {resolveWinner,randomTiebreakerVote,decidedTieMethod,speedTie} from './tiebreaker.mjs';
+import {resolveWinner,randomTiebreakerVote,decidedTieMethod,speedTie,automaticTieMethods} from './tiebreaker.mjs';
 import {randomizeReadyRounds,readyRoundSql} from './round-randomization.mjs';
 
 export async function finalizeClosedMatchups(connection,bracketId=null,weekId=null) {
@@ -9,7 +9,7 @@ export async function finalizeClosedMatchups(connection,bracketId=null,weekId=nu
                 m.song_a_entry_id AS songAEntryId,m.song_b_entry_id AS songBEntryId,
                 m.next_matchup_id AS nextMatchupId,m.next_slot AS nextSlot,
                 r.round_number AS roundNumber,CAST(w.opens_at AS CHAR) AS openedAt,
-                b.tiebreaker_option AS tiebreakerOption,m.admin_tiebreaker_entry_id AS tieBreakEntryId,
+                b.tiebreaker_option AS tiebreakerOption,m.admin_tiebreaker_entry_id AS tieBreakEntryId,m.tiebreaker_override AS tieOverride,
                 (SELECT CASE WHEN b.seeding_size IS NOT NULL THEN assigned_seed ELSE seed_number END FROM bracket_songs WHERE bracket_song_id=m.song_a_entry_id) AS songASeed,
                 (SELECT CASE WHEN b.seeding_size IS NOT NULL THEN assigned_seed ELSE seed_number END FROM bracket_songs WHERE bracket_song_id=m.song_b_entry_id) AS songBSeed,
                 (SELECT v.selected_entry_id FROM votes v JOIN users u ON u.user_id=v.user_id
@@ -38,7 +38,9 @@ export async function finalizeClosedMatchups(connection,bracketId=null,weekId=nu
       for (const matchup of matchups) {
         const votesForA = Number(matchup.votesForA);
         const votesForB = Number(matchup.votesForB);
-        let policy = matchup.tiebreakerOption;
+        let policy = automaticTieMethods.includes(matchup.tieOverride) ? matchup.tieOverride
+          : matchup.tieOverride === 'admin_vote' || matchup.tieOverride === 'song' || matchup.tieBreakEntryId != null
+            ? 'admin_pick' : matchup.tiebreakerOption;
         let timing = {};
         if (policy === 'speed' && votesForA === votesForB) {
           const [ballots] = await connection.execute(

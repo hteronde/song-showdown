@@ -165,7 +165,8 @@ export class ActiveBracketPageComponent implements OnInit, OnDestroy {
     ballotEditor?: AdminBallotEditorComponent;
     canEditBallots(match: VotingMatchup): boolean {
         const currentRound = this.data?.ballotEditingRound ?? 1;
-        return this.isAdmin && match.roundNumber >= currentRound - 1 && match.roundNumber <= currentRound;
+        return this.isAdmin && match.roundNumber >= currentRound - 1
+            && (match.roundNumber <= currentRound || (!this.isComplete && match.winnerEntryId == null));
     }
     openBallotEditor(match: VotingMatchup): void {
         if (this.canEditBallots(match) && this.data)
@@ -174,7 +175,7 @@ export class ActiveBracketPageComponent implements OnInit, OnDestroy {
     async ballotsSaved(matchupId: number): Promise<void> {
         delete this.picks[matchupId];
         await this.refresh();
-        this.notice = 'Participant votes saved.';
+        this.notice = 'Matchup changes saved.';
         this.changeDetector.markForCheck();
     }
     @ViewChild('advanceWeekDialog')

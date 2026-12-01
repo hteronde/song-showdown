@@ -31,6 +31,7 @@ export interface VotingMatchup {
   reportedVoteCountA?: number | null;
   reportedVoteCountB?: number | null;
   tieExplanation?: string | null;
+  tieOverrideExplanation?: string | null;
   randomTiebreakerVoteEntryId: number | null;
   winnerTitle: string | null;
   selectedEntryId: number | null;
