@@ -20,7 +20,7 @@ import { readJson } from './request-json.mjs';
 import {duplicateBracket} from './duplicate-bracket.mjs';
 import {getManagedSessions,saveManagedSessions,applySubmittedSessionSchedule} from './session-management.mjs';
 import {closeFullyVotedWeeks,finalizeClosedMatchups,openNextUntimedWeeks,priorSessionsReadySql,getAdvanceWeekPlan,advanceWeek} from './session-progression.mjs';
-import { saveBracketDraft, saveDraftSessionSettings, restoreBracketDraft, bracketListRecord } from './bracket-drafts.mjs';
+import { saveBracketDraft, saveDraftSessionSettings, restoreBracketDraft, bracketListRecord, saveUndrawnBracketRandomization } from './bracket-drafts.mjs';
 import { parseSeedingSize, validateAssignedSeeds, seededOrder } from './bracket-seeding.mjs';
 import { saveParticipantEmails } from './participant-emails.mjs';
 import { parseFinalePlan, awaitingFinaleSql } from './finale-plan.mjs';
@@ -507,6 +507,20 @@ const server = createServer(async (request, response) => {
         try{await connection.beginTransaction();const result=await duplicateBracket(connection,{bracketId:Number(duplicateRoute[1]),familyId,userId:authenticatedUser.userId,input});await connection.commit();send(201,result);}
         catch(error){await connection.rollback();send(error.status||400,{error:error.message});}
         finally{connection.release();}return;
+      }
+      const randomizationRoute=url.pathname.match(/^\/api\/admin\/brackets\/(\d+)\/randomization$/);
+      if(randomizationRoute && request.method==='PUT') {
+        const input=await readJson(request),connection=await pool.getConnection();
+        try {
+          await connection.beginTransaction();
+          await saveUndrawnBracketRandomization(connection,{bracketId:Number(randomizationRoute[1]),familyId,mode:input?.randomizationMode});
+          await connection.commit();
+          send(200,{saved:true});
+        } catch(error) {
+          await connection.rollback();
+          send(error.status||500,{error:error.status?error.message:'Could not save song randomization.'});
+        } finally {connection.release();}
+        return;
       }
       const draftSessionRoute=url.pathname.match(/^\/api\/admin\/brackets\/(\d+)\/session-settings$/);
       if(draftSessionRoute && request.method==='PUT') {

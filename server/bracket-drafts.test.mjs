@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bracketListRecord,prepareBracketDraft,restoreBracketDraft,saveBracketDraft,saveDraftSessionSettings} from './bracket-drafts.mjs';
+import {bracketListRecord,prepareBracketDraft,restoreBracketDraft,saveBracketDraft,saveUndrawnBracketRandomization,saveDraftSessionSettings} from './bracket-drafts.mjs';
 test('drafts require only title and theme, allow unfinished fields, and ignore control fields',()=>{
  assert.deepEqual(prepareBracketDraft({title:'  A bracket ',artist:' Rock ',status:'complete',familyId:9,songCount:32,songs:[],participantIds:[],startAt:null,finaleAt:'2027-01-01',finaleStartRound:null,seedingSize:8}),{title:'A bracket',artist:'Rock',settings:{songCount:32,songs:[],participantIds:[],startAt:null,finaleAt:'2027-01-01',finaleStartRound:null,seedingSize:8}});
  for(const input of [null,{},[],{title:'A',artist:''},{title:'',artist:'B'},{title:'a'.repeat(161),artist:'B'}])assert.throws(()=>prepareBracketDraft(input));
@@ -42,4 +42,23 @@ test('draft session setup cannot modify active or out-of-family brackets',async(
   const calls=[];const c={async execute(sql,args){calls.push({sql,args});return [row?[row]:[]];}};
   await assert.rejects(saveDraftSessionSettings(c,{bracketId:15,familyId:99,userId:2,input:{sessionDurationMinutes:6}}),error=>[404,409].includes(error.status));assert.equal(calls.length,1);assert.deepEqual(calls[0].args,[15,99]);
  }
+});
+
+test('saving randomization before the draw only changes the preference',async()=>{
+ const save=async bracket=>{
+  const writes=[];
+  const c={async execute(sql,args){
+   if(sql.startsWith('SELECT'))return [[bracket]];
+   writes.push({sql,args});
+   return [{}];
+  }};
+  await saveUndrawnBracketRandomization(c,{bracketId:5,familyId:1,mode:'each_round'});
+  return writes;
+ };
+ const draft=await save({status:'draft',draft_settings:'{"songCount":32}',hasMatchups:0});
+ assert.deepEqual(JSON.parse(draft[0].args[0]),{songCount:32,randomizationMode:'each_round'});
+ const empty=await save({status:'active',hasMatchups:0});
+ assert.deepEqual(empty,[{sql:'UPDATE brackets SET randomization_mode=? WHERE bracket_id=?',args:['each_round',5]}]);
+ await assert.rejects(save({status:'active',hasMatchups:1}),{status:409});
+ await assert.rejects(save({status:'complete',hasMatchups:0}),{status:409});
 });

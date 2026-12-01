@@ -1,6 +1,6 @@
 import { apiRequest, ApiRequestOptions } from '../../shared/data-access/api-client';
 import { Injectable } from '@angular/core';
-import { SessionPlaylist, BracketSessionsData, BracketSong, BracketDetail, BracketInput, BracketParticipant, BracketRecord } from './bracket.model';
+import { RandomizationMode, SessionPlaylist, BracketSessionsData, BracketSong, BracketDetail, BracketInput, BracketParticipant, BracketRecord } from './bracket.model';
 
 export interface InvitationParticipant { bracket_role: 'member'|'commissioner'; userId:number; displayName:string; email:string; status:'pending'|'accepted'|'declined'; delivery:'unsent'|'sending'|'sent'|'failed'; sentAt:string|null; }
 export interface SpotifyTrack {
@@ -44,6 +44,10 @@ export class BracketsApiService {
   async getSessions(bracketId:number, signal?: AbortSignal):Promise<BracketSessionsData> {return this.request(`${this.baseUrl}/${bracketId}/sessions`, {signal});}
   async saveSessions(bracketId:number,revision:string,sessions:Array<{weekId:number;opensAt:string|null;closesAt:string|null}>):Promise<BracketSessionsData> {
     return this.request(`${this.baseUrl}/${bracketId}/sessions`,{method:'PUT',body:JSON.stringify({revision,sessions})});
+  }
+
+  async saveUndrawnRandomization(bracketId:number,randomizationMode:RandomizationMode):Promise<void> {
+    await this.request(`${this.baseUrl}/${bracketId}/randomization`,{method:'PUT',body:JSON.stringify({randomizationMode})});
   }
 
   async saveDraftSessionSettings(bracketId:number,input:Record<string,unknown>):Promise<void> {

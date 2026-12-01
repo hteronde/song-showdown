@@ -730,6 +730,11 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             const seeds = scoped['songs'] as BracketSong[];
             scoped['songs'] = (stored.songs ?? []).map(song => ({ ...song, assignedSeed: seeds.find(item => item.bracketSongId === song.bracketSongId)?.assignedSeed ?? null }));
         }
+        if (Object.keys(patch).length === 1 && patch['randomizationMode'] !== undefined &&
+            sessions.sessions.every(session => !session.matchupCount) && sessions.status !== 'complete') {
+            await this.bracketsApi.saveUndrawnRandomization(this.editingId, patch['randomizationMode'] as RandomizationMode);
+            return;
+        }
         if (sessions.isDraft) {
             await this.bracketsApi.saveDraft(this.editingId, { ...stored, ...scoped });
             this.sessionStoredDraft = true;

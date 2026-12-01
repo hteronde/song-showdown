@@ -1,3 +1,4 @@
+import {randomizationModes} from './round-randomization.mjs';
 import {requireCommissioner} from './bracket-roles.mjs';
 import {saveAutomaticEmailSetting} from './bracket-email-settings.mjs';
 import {validateSessionPlaylists} from './session-playlists.mjs';
@@ -64,4 +65,22 @@ export async function saveDraftSessionSettings(c,{bracketId,familyId,userId,inpu
   const keys=['startAt','songCount','songsPerSession','sessionDurationMinutes','durationValue','durationUnit','finaleAt','finaleStartRound','sessionSchedule'];
   const settings=Object.fromEntries(keys.filter(key=>Object.hasOwn(input??{},key)).map(key=>[key,input[key]]));
   return saveBracketDraft(c,{bracketId,familyId,userId,input:{...parseDraftSettings(rows[0].draft_settings),...settings,title:rows[0].title,artist:rows[0].artist}});
+}
+
+export async function saveUndrawnBracketRandomization(c,{bracketId,familyId,mode}) {
+  if(!randomizationModes.includes(mode))throw fail(400,'Choose a valid song randomization option.');
+  const [[bracket]]=await c.execute(
+    `SELECT status,completed_at,draft_settings,
+       EXISTS (SELECT 1 FROM matchups WHERE bracket_id=b.bracket_id) AS hasMatchups
+     FROM brackets b WHERE bracket_id=? AND family_id=? FOR UPDATE`,[bracketId,familyId]);
+  if(!bracket)throw fail(404,'Bracket not found.');
+  if(bracket.status==='complete'||bracket.completed_at||bracket.hasMatchups) {
+    throw fail(409,'This bracket already has a draw or has completed. Reopen the bracket before changing randomization.');
+  }
+  if(bracket.status==='draft') {
+    const settings={...parseDraftSettings(bracket.draft_settings),randomizationMode:mode};
+    await c.execute('UPDATE brackets SET draft_settings=? WHERE bracket_id=?',[JSON.stringify(settings),bracketId]);
+  } else {
+    await c.execute('UPDATE brackets SET randomization_mode=? WHERE bracket_id=?',[mode,bracketId]);
+  }
 }
