@@ -6,8 +6,9 @@ import { BracketHistoryListResponse, BracketHistoryResponse, FinaleOptions } fro
 export class HistoryApiService {
   private readonly baseUrl = '/api';
 
-  getBrackets(signal?: AbortSignal): Promise<BracketHistoryListResponse> {
-    return apiRequest(`${this.baseUrl}/brackets`, {signal});
+  async getBrackets(signal?: AbortSignal): Promise<BracketHistoryListResponse> {
+    const payload = await apiRequest<BracketHistoryListResponse>(`${this.baseUrl}/brackets`, {signal});
+    return {brackets: payload.brackets.filter(bracket => bracket.status !== 'active')};
   }
   getBracket(bracketId: number, signal?: AbortSignal): Promise<BracketHistoryResponse> {
     return apiRequest(`${this.baseUrl}/brackets/${bracketId}`, {signal});

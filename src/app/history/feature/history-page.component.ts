@@ -187,7 +187,7 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
         try {
             const payload = await this.historyApi.getBrackets(this.pageController.signal);
             if (this.pageController.signal.aborted) return;
-            this.historyBrackets = payload.brackets.filter(bracket => bracket.status !== 'active');
+            this.historyBrackets = payload.brackets;
         }
         catch (error) {
             if (!this.pageController.signal.aborted) this.historyError = apiErrorMessage(error, 'Could not load bracket history.');

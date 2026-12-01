@@ -3,22 +3,24 @@ import { apiSession } from './shared/data-access/api-client';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { BracketInvitationPageComponent } from './brackets/feature/bracket-invitation-page.component';
 import type { BracketsPageComponent } from './brackets/feature/brackets-page.component';
 import { FamilyMember } from './family-members/data-access/family-member.model';
 import { AuthApiService, AuthUser } from './auth/data-access/auth-api.service';
+import { HistoryApiService } from './history/data-access/history-api.service';
+import type { BracketHistoryInfo } from './history/data-access/history.models';
 import { UserBracketLink, UserBracketsApiService } from './brackets/data-access/user-brackets-api.service';
 
 @Component({
   selector: 'ss-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, RouterOutlet],
+  imports: [CommonModule, FormsModule, RouterLink, RouterLinkActive, RouterOutlet],
   templateUrl: './app.component.html'
 })
 export class AppComponent implements OnDestroy {
     readonly bracketDisplayName = bracketDisplayName;
-  constructor(private readonly authApi: AuthApiService, private readonly changeDetector: ChangeDetectorRef, private readonly router: Router, private readonly userBracketsApi: UserBracketsApiService) {
+  constructor(private readonly authApi: AuthApiService, private readonly changeDetector: ChangeDetectorRef, private readonly router: Router, private readonly userBracketsApi: UserBracketsApiService, private readonly historyApi: HistoryApiService) {
     this.removeSessionListener = apiSession.onExpired(() => {
       this.clearSignedInState();
       this.setAuthMode('login');
@@ -45,12 +47,49 @@ export class AppComponent implements OnDestroy {
   get upcomingBrackets(): UserBracketLink[] { return this.userBrackets.filter(bracket => bracket.navigationStatus === 'upcoming').sort((a, b) => new Date(a.startAt!).getTime() - new Date(b.startAt!).getTime()); }
   bracketsLoaded = false;
   bracketsError = '';
+  historyExpanded = false;
+  historyLoading = false;
+  historyError = '';
+  historyBrackets: BracketHistoryInfo[] = [];
+  private historyController?: AbortController;
+
   toast = '';
   private toastTimer?: ReturnType<typeof setTimeout>;
   private bracketLoadVersion = 0;
   private bracketRefreshTimer?: ReturnType<typeof setInterval>;
   private removeSessionListener?: () => void;
   private bracketsPage: Pick<BracketsPageComponent, 'showList'> | null = null;
+
+  async toggleHistory(): Promise<void> {
+    if (this.historyExpanded) {
+      this.closeHistoryMenu();
+      return;
+    }
+
+    const controller = this.historyController = new AbortController();
+    this.historyExpanded = true;
+    this.historyLoading = true;
+    this.historyError = '';
+    this.historyBrackets = [];
+    try {
+      const {brackets} = await this.historyApi.getBrackets(controller.signal);
+      if (!controller.signal.aborted) this.historyBrackets = brackets;
+    } catch {
+      if (!controller.signal.aborted) this.historyError = 'Could not load bracket history.';
+    } finally {
+      if (!controller.signal.aborted) {
+        this.historyLoading = false;
+        this.changeDetector.markForCheck();
+      }
+    }
+  }
+
+  closeHistoryMenu(): void {
+    this.historyController?.abort();
+    this.historyController = undefined;
+    this.historyExpanded = false;
+    this.historyLoading = false;
+  }
 
   selectPage(page: 'home' | 'history' | 'familyMembers' | 'songs' | 'playlists' | 'brackets'): void {
     if (!this.isAdmin && (['familyMembers', 'songs', 'playlists'].includes(page) || page === 'brackets' && !this.canManageBrackets)) return;
@@ -152,6 +191,9 @@ export class AppComponent implements OnDestroy {
     if (this.bracketRefreshTimer) clearInterval(this.bracketRefreshTimer);
     this.bracketRefreshTimer = undefined;
     this.userBrackets = [];
+    this.closeHistoryMenu();
+    this.historyBrackets = [];
+    this.historyError = '';
     this.bracketsLoaded = false;
     this.bracketsError = '';
     this.password = '';
@@ -160,6 +202,7 @@ export class AppComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.removeSessionListener?.();
+    this.closeHistoryMenu();
     if (this.bracketRefreshTimer) clearInterval(this.bracketRefreshTimer);
     if (this.toastTimer) clearTimeout(this.toastTimer);
     apiSession.end();

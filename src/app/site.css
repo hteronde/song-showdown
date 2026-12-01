@@ -36,3 +36,24 @@
 .login-notice{margin:15px 0 0;padding:12px;background:#edf3ee;border:1px solid #c5d7ca;border-radius:3px;color:#354e45;font-size:12px;line-height:1.6}
 
 .sidebar-empty{margin:0 10px 14px;color:#66665c;font-size:12px;line-height:1.6}
+
+.sidebar-history { position: relative; min-width: 0; }
+.sidebar-history-row { display: flex; align-items: stretch; border-radius: 5px; }
+.sidebar-history-row.active { background: #e7e5dc; }
+.sidebar-history-row .history-link { flex: 1; min-width: 0; text-decoration: none; }
+.history-expand { flex: 0 0 36px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: #5b574d; cursor: pointer; }
+.history-expand::before { content: ''; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.history-expand[aria-expanded="true"]::before { transform: translateY(2px) rotate(225deg); }
+.history-expand:hover, .sidebar-history-brackets a:hover, .sidebar-history-brackets a.active { background: #e7e5dc; }
+.sidebar-history-brackets { margin: 3px 0 0 19px; max-height: min(42vh, 360px); overflow-y: auto; }
+.sidebar-history-brackets ul { margin: 0; padding: 0; list-style: none; }
+.sidebar-history-brackets a, .sidebar-history-brackets p { display: block; margin: 0; padding: 7px 9px; border-radius: 4px; color: #514c42; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.sidebar-history-brackets a { text-decoration: none; }
+.sidebar-history-brackets a.active { font-weight: 700; }
+
+@media (max-width: 720px) {
+  .sidebar-history-row { align-items: center; }
+  .sidebar-history-row .history-link { margin-top: 0; }
+  .history-expand { flex-basis: 22px; align-self: stretch; }
+  .sidebar-history-brackets { position: absolute; top: 0; inset-inline-start: calc(100% + 8px); width: min(225px, calc(100vw - 76px)); margin: 0; padding: 4px; border: 1px solid #e5e3db; border-radius: 5px; background: #fcfbf8; box-shadow: 0 8px 22px #24251e22; z-index: 1; }
+}
