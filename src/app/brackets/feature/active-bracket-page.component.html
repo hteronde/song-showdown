@@ -108,7 +108,7 @@
   <ng-container *ngIf="detailsMatch as match">
     <span class="week-label">ROUND {{ match.roundNumber }} · {{ matchupWeekLabel(match.roundNumber, detailsWeek?.weekNumber) }} · MATCHUP {{ match.matchupNumber }}</span>
     <h2 id="matchup-details-title" appMatchupDialogDrag>{{ canVoteInMatchup(match) ? 'Submit your vote' : 'Matchup details' }}<span class="matchup-dialog-drag-label" aria-hidden="true">Drag to move</span></h2>
-    <p class="details-note" *ngIf="match.selectedEntryId != null">Your vote: {{ songName(match, match.selectedEntryId) }}</p>
+    <p class="details-note" *ngIf="match.selectedEntryId != null">Your vote: {{ songName(match, match.selectedEntryId) }}<app-vote-comment-tooltip *ngIf="detailsResultsVisible && !data?.canViewBallots && match.comment as comment" [comment]="comment" label="View your vote comment"></app-vote-comment-tooltip></p>
     <div class="details-tally" *ngIf="detailsResultsVisible">{{ resultTally(match) }} <span class="random-tie-badge" *ngIf="match.tieExplanation">TIE</span></div>
     <p class="matchup-tiebreaker" *ngIf="match.tieOverrideExplanation">{{ match.tieOverrideExplanation }}</p>
     <p class="matchup-tiebreaker" *ngIf="match.tieExplanation"><strong>Tiebreaker</strong> {{ match.tieExplanation }}</p>
@@ -124,7 +124,7 @@
         </div>
         <button class="details-pick" type="button" *ngIf="canVoteInMatchup(match)" [attr.aria-label]="'Pick ' + match.songA.title" [attr.aria-pressed]="songPick(match) === match.songA.entryId" [disabled]="savingMatchupId !== null" (click)="pick(match, match.songA.entryId)">{{ songPick(match) === match.songA.entryId ? 'Selected ✓' : 'Pick this song' }}</button>
         <div class="details-tally" *ngIf="detailsResultsVisible">{{ detailsVotes(match,'A') }} votes</div>
-        <ul *ngIf="detailsResultsVisible && data?.canViewBallots"><li *ngFor="let ballot of detailsVoters(match,'A')">{{ ballot.displayName }}</li></ul>
+        <ul *ngIf="detailsResultsVisible && data?.canViewBallots"><li *ngFor="let ballot of detailsVoters(match,'A')">{{ ballot.displayName }}<app-vote-comment-tooltip *ngIf="ballot.comment as comment" [comment]="comment"></app-vote-comment-tooltip></li></ul>
       </section>
       <section class="details-song" [class.winner]="match.winnerEntryId !== null && match.winnerEntryId === match.songB.entryId">
         <app-song-album-art [url]="match.bracketSongBTitle === match.songB.title ? match.songB.albumCoverUrl : null" [title]="match.bracketSongBTitle"></app-song-album-art>
@@ -135,13 +135,13 @@
         </div>
         <button class="details-pick" type="button" *ngIf="canVoteInMatchup(match)" [attr.aria-label]="'Pick ' + match.songB.title" [attr.aria-pressed]="songPick(match) === match.songB.entryId" [disabled]="savingMatchupId !== null" (click)="pick(match, match.songB.entryId)">{{ songPick(match) === match.songB.entryId ? 'Selected ✓' : 'Pick this song' }}</button>
         <div class="details-tally" *ngIf="detailsResultsVisible">{{ detailsVotes(match,'B') }} votes</div>
-        <ul *ngIf="detailsResultsVisible && data?.canViewBallots"><li *ngFor="let ballot of detailsVoters(match,'B')">{{ ballot.displayName }}</li></ul>
+        <ul *ngIf="detailsResultsVisible && data?.canViewBallots"><li *ngFor="let ballot of detailsVoters(match,'B')">{{ ballot.displayName }}<app-vote-comment-tooltip *ngIf="ballot.comment as comment" [comment]="comment"></app-vote-comment-tooltip></li></ul>
       </section>
     </div>
     <div class="comment-field" *ngIf="canVoteInMatchup(match)">
       <label for="matchup-vote-comment">Why this pick? <span>Optional</span></label>
       <textarea id="matchup-vote-comment" [disabled]="savingMatchupId !== null" [value]="commentValue(match)" (input)="updateComment(match, $event)" maxlength="280" placeholder="A lyric, a memory, that guitar solo…"></textarea>
-      <small>Shared when the session’s votes are revealed</small>
+      <small>{{ data?.canViewBallots ? 'Shared when the session’s votes are revealed' : 'Visible to you and bracket organizers' }}</small>
     </div>
     <p class="page-success" *ngIf="voteNotice" role="status">{{ voteNotice }}</p>
     <p class="page-error" *ngIf="voteError" role="alert">{{ voteError }}</p>

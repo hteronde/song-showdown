@@ -36,7 +36,7 @@ export interface VotingMatchup {
   winnerTitle: string | null;
   selectedEntryId: number | null;
   comment: string | null;
-  ballots: Array<{ userId?: number | null; displayName: string; selectedEntryId: number }>;
+  ballots: Array<{ userId?: number | null; displayName: string; selectedEntryId: number; comment?: string | null }>;
 }
 
 export interface VotingWeek {

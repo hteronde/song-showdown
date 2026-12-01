@@ -434,10 +434,30 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
     await t.test('anonymous HTTP views retain own vote but hide other participant identities',async()=>{
       const br=await bracket(a,{anonymous:true});
       assert.equal((await vote(br,a.member)).status,200);assert.equal((await vote(br,a.owner)).status,200);
+      await db.pool.execute('UPDATE votes SET comment=? WHERE matchup_id=? AND user_id=?',['Owner’s private reason',br.matches[0],a.owner.id]);
+      const open=await http(`/api/brackets/${br.id}/voting`,{cookie:a.owner.cookie});
+      assert.deepEqual(open.body.weeks[0].matchups[0].ballots,[]);
       await db.pool.execute('UPDATE bracket_weeks SET closes_at=NOW(6) WHERE week_id=?',[br.weeks[0]]);
       const result=await http(`/api/brackets/${br.id}/voting`,{cookie:a.member.cookie});assert.equal(result.status,200);
       const match=result.body.weeks[0].matchups[0];assert.equal(match.selectedEntryId,br.entries[0]);assert.deepEqual(match.ballots,[]);assert.equal(match.voteCountA,2);
       const admin=await http(`/api/brackets/${br.id}/voting`,{cookie:a.owner.cookie});assert.equal(admin.body.weeks[0].matchups[0].ballots.length,2);
+      assert.equal(match.comment,'Test vote');
+      assert.equal(JSON.stringify(match).includes('Owner’s private reason'),false);
+      assert.ok(admin.body.weeks[0].matchups[0].ballots.some(ballot=>ballot.comment==='Owner’s private reason'));
+
+      await db.pool.execute("UPDATE brackets SET status='complete',completed_at=NOW(6) WHERE bracket_id=?",[br.id]);
+      const historyPath=`/api/brackets/${br.id}`;
+      const history=await http(historyPath,{cookie:a.member.cookie});
+      assert.equal(history.status,200);
+      assert.equal(history.body.rounds[0].matchups[0].comment,'Test vote');
+      assert.deepEqual(history.body.rounds[0].matchups[0].ballots,[]);
+      assert.equal(JSON.stringify(history.body).includes('Owner’s private reason'),false);
+
+      await db.pool.execute('UPDATE brackets SET anonymous=FALSE WHERE bracket_id=?',[br.id]);
+      const publicHistory=await http(historyPath,{cookie:a.member.cookie});
+      assert.ok(publicHistory.body.rounds[0].matchups[0].ballots.some(ballot=>ballot.comment==='Owner’s private reason'));
+      const publicVoting=await http(`${historyPath}/voting`,{cookie:a.member.cookie});
+      assert.ok(publicVoting.body.weeks[0].matchups[0].ballots.some(ballot=>ballot.comment==='Owner’s private reason'));
     });
     await t.test('HTTP setup rejects email-only claims, expired tokens and token replay; logout revokes its session',async()=>{
       const email='initial@integration.example';

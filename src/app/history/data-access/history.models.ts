@@ -2,6 +2,7 @@ import type { TiebreakerOption } from '../../brackets/data-access/bracket.model'
 
 export interface PastMatch {
   selectedEntryId?: number | null;
+  comment?: string | null;
   matchupId: number;
   nextMatchupId: number | null;
   roundNumber: number;
@@ -26,7 +27,7 @@ export interface PastMatch {
   tieExplanation?: string | null;
   tieOverrideExplanation?: string | null;
   randomTiebreakerVoteEntryId: number | null;
-  ballots: Array<{ userId: number | null; displayName?: string; selectedEntryId: number }>;
+  ballots: Array<{ userId: number | null; displayName?: string; selectedEntryId: number; comment?: string | null }>;
 }
 
 export interface PastRound {
@@ -77,6 +78,7 @@ export interface BracketHistoryResponse {
     name: string;
     matchups: Array<{
       selectedEntryId?: number | null;
+      comment?: string | null;
   matchupId: number;
   nextMatchupId: number | null;
       weekNumber: number;
@@ -92,7 +94,7 @@ export interface BracketHistoryResponse {
       tieExplanation?: string | null;
       tieOverrideExplanation?: string | null;
       randomTiebreakerVoteEntryId: number | null;
-      ballots: Array<{ userId: number | null; displayName?: string; selectedEntryId: number }>;
+      ballots: Array<{ userId: number | null; displayName?: string; selectedEntryId: number; comment?: string | null }>;
     }>;
   }>;
 }

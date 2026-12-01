@@ -1,3 +1,4 @@
+import { VoteCommentTooltipComponent } from '../../brackets/ui/vote-comment-tooltip.component';
 import { BracketTiebreakerComponent } from '../../brackets/ui/bracket-tiebreaker.component';
 import { MatchupDialogDragDirective } from '../../brackets/ui/matchup-dialog-drag.directive';
 import { bracketDisplayName } from '../../brackets/state/bracket-display-name';
@@ -19,7 +20,7 @@ import { HistoryApiService } from '../data-access/history-api.service';
 @Component({
     selector: 'app-history-page',
     standalone: true,
-    imports: [BracketTiebreakerComponent, MatchupDialogDragDirective, RouterLink, BracketChampionComponent, BracketConnectorsDirective, CommonModule, FormsModule, AdminBallotEditorComponent, SongAlbumArtComponent, AlbumColorsDirective, BracketAlbumPaletteDirective, BracketAnalysisComponent, BracketViewToggleComponent],
+    imports: [VoteCommentTooltipComponent, BracketTiebreakerComponent, MatchupDialogDragDirective, RouterLink, BracketChampionComponent, BracketConnectorsDirective, CommonModule, FormsModule, AdminBallotEditorComponent, SongAlbumArtComponent, AlbumColorsDirective, BracketAlbumPaletteDirective, BracketAnalysisComponent, BracketViewToggleComponent],
     templateUrl: './history-page.component.html',
     styleUrls: ['./history-page.component.css', '../../brackets/ui/bracket-layout.css', '../../brackets/ui/bracket-connectors.css']
 })
@@ -280,6 +281,7 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
                     tieOverrideExplanation: match.tieOverrideExplanation,
                     randomTiebreakerVoteEntryId: match.randomTiebreakerVoteEntryId,
                     selectedEntryId: match.selectedEntryId,
+                    comment: match.comment,
                     ballots: match.ballots,
                 })).sort((a, b) => a.weekNumber - b.weekNumber || a.matchupNumber - b.matchupNumber)
             }));

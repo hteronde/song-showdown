@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {applyBallotPrivacy} from './ballot-privacy.mjs';
-const matchup={songA:{entryId:10},songB:{entryId:20},selectedEntryId:10,winnerEntryId:10,ballots:[{userId:1,displayName:'First voter',selectedEntryId:10},{userId:2,displayName:'Second voter',selectedEntryId:20},{userId:null,displayName:'Random tiebreaker',selectedEntryId:10}]};
+const matchup={songA:{entryId:10},songB:{entryId:20},selectedEntryId:10,winnerEntryId:10,ballots:[{userId:1,displayName:'First voter',selectedEntryId:10,comment:'First private comment'},{userId:2,displayName:'Second voter',selectedEntryId:20,comment:'Second private comment'},{userId:null,displayName:'Random tiebreaker',selectedEntryId:10}]};
 test('anonymous members receive aggregate counts without vote identities',()=>{
   const result=applyBallotPrivacy(matchup,true,false);
   assert.deepEqual(result.ballots,[]);assert.equal(result.voteCountA,2);assert.equal(result.voteCountB,1);
@@ -23,6 +23,8 @@ test('anonymous historical results preserve only the signed-in users own selecti
   const {selectedEntryId,...history}=matchup;
   const result=applyBallotPrivacy(history,true,false,2);
   assert.equal(result.selectedEntryId,20);
+  assert.equal(result.comment,'Second private comment');
+  assert.ok(!JSON.stringify(result).includes('First private comment'));
   assert.deepEqual(result.ballots,[]);
   assert.equal(result.voteCountA,2);
   assert.equal(result.voteCountB,1);

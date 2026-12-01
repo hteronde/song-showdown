@@ -994,7 +994,7 @@ const server = createServer(async (request, response) => {
          ORDER BY w.week_number,m.matchup_number`, [authenticatedUser.userId, bracketId]);
 
       const [ballotRows] = await pool.execute(
-        `SELECT v.matchup_id AS matchupId,v.user_id AS userId,u.display_name AS displayName,v.selected_entry_id AS selectedEntryId
+        `SELECT v.matchup_id AS matchupId,v.user_id AS userId,u.display_name AS displayName,v.selected_entry_id AS selectedEntryId,v.comment
          FROM votes v
          JOIN users u ON u.user_id=v.user_id
          JOIN matchups m ON m.bracket_id=v.bracket_id AND m.matchup_id=v.matchup_id
@@ -1005,7 +1005,7 @@ const server = createServer(async (request, response) => {
       const ballotsByMatchup = new Map();
       for (const ballot of ballotRows) {
         const ballots = ballotsByMatchup.get(Number(ballot.matchupId)) ?? [];
-        ballots.push({ userId: Number(ballot.userId), displayName: ballot.displayName, selectedEntryId: Number(ballot.selectedEntryId) });
+        ballots.push({ userId: Number(ballot.userId), displayName: ballot.displayName, selectedEntryId: Number(ballot.selectedEntryId), comment: ballot.comment?.trim() || null });
         ballotsByMatchup.set(Number(ballot.matchupId), ballots);
       }
 
@@ -1355,12 +1355,19 @@ const server = createServer(async (request, response) => {
          FROM bracket_playlists p LEFT JOIN bracket_weeks w ON w.bracket_id=p.bracket_id AND w.week_id=p.week_id
          WHERE p.bracket_id=? ORDER BY w.week_number,p.playlist_id`, [bracketId]),
       pool.execute('SELECT start_round_number AS startRoundNumber,status FROM bracket_finale_sessions WHERE bracket_id=?', [bracketId]),
-      pool.execute('SELECT v.matchup_id AS matchupId,v.user_id AS userId,u.display_name AS displayName,v.selected_entry_id AS selectedEntryId FROM votes v JOIN users u ON u.user_id=v.user_id WHERE v.bracket_id=? AND v.submitted_at IS NOT NULL ORDER BY u.display_name,u.user_id', [bracketId])
+      pool.execute(`SELECT v.matchup_id AS matchupId,v.user_id AS userId,u.display_name AS displayName,v.selected_entry_id AS selectedEntryId,
+        CASE WHEN b.status='complete' OR b.completed_at IS NOT NULL OR m.winner_entry_id IS NOT NULL
+          OR w.closes_at<=COALESCE(b.paused_at,NOW(6)) THEN v.comment END AS comment
+        FROM votes v JOIN users u ON u.user_id=v.user_id
+        JOIN matchups m ON m.bracket_id=v.bracket_id AND m.matchup_id=v.matchup_id
+        JOIN bracket_weeks w ON w.bracket_id=m.bracket_id AND w.week_id=m.week_id
+        JOIN brackets b ON b.bracket_id=v.bracket_id
+        WHERE v.bracket_id=? AND v.submitted_at IS NOT NULL ORDER BY u.display_name,u.user_id`, [bracketId])
     ]);
     const ballotsByMatchup = new Map();
     for (const ballot of ballotRows) {
       const matchupBallots = ballotsByMatchup.get(Number(ballot.matchupId)) ?? [];
-      matchupBallots.push({ userId: Number(ballot.userId), displayName: ballot.displayName, selectedEntryId: Number(ballot.selectedEntryId) });
+      matchupBallots.push({ userId: Number(ballot.userId), displayName: ballot.displayName, selectedEntryId: Number(ballot.selectedEntryId), comment: ballot.comment?.trim() || null });
       ballotsByMatchup.set(Number(ballot.matchupId), matchupBallots);
     }
 
