@@ -105,6 +105,18 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       assert.equal(Number(match.winner_entry_id),br.entries[1]);
       assert.equal(match.decided_tiebreaker,'speed');
       assert.equal(match.random_tiebreaker_vote_entry_id,null);
+      const path=`/api/admin/brackets/${br.id}/matchups/${br.matches[0]}/ballots`;
+      const loaded=await http(path,{cookie:a.owner.cookie});
+      assert.equal(loaded.status,200);
+      const correction=await http(path,{cookie:a.owner.cookie,method:'PUT',body:{
+        revision:loaded.body.revision,ballots:[{userId:a.member.id,selectedEntryId:br.entries[1]}]
+      }});
+      assert.equal(correction.status,200,JSON.stringify(correction.body));
+      assert.equal(correction.body.winnerEntryId,br.entries[0]);
+      const [[recorded]]=await db.pool.execute(`SELECT admin_recorded,submitted_at>DATE_SUB(NOW(6),INTERVAL 30 SECOND) AS justSubmitted
+        FROM votes WHERE matchup_id=? AND user_id=?`,[br.matches[0],a.member.id]);
+      assert.equal(recorded.admin_recorded,1);
+      assert.equal(recorded.justSubmitted,1);
     });
 
     await t.test('custom bracket email is scoped to managers and accepted participants',async()=>{

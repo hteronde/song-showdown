@@ -43,7 +43,7 @@ export async function finalizeClosedMatchups(connection,bracketId=null,weekId=nu
         if (policy === 'speed' && votesForA === votesForB) {
           const [ballots] = await connection.execute(
             `SELECT selected_entry_id AS selectedEntryId,TIMESTAMPDIFF(MICROSECOND,?,submitted_at) AS elapsedMicros
-             FROM votes WHERE bracket_id=? AND matchup_id=? AND submitted_at IS NOT NULL AND admin_recorded=FALSE`,
+             FROM votes WHERE bracket_id=? AND matchup_id=? AND submitted_at IS NOT NULL`,
             [matchup.openedAt,matchup.bracketId,matchup.matchupId]
           );
           timing = speedTie({...matchup,votesForA,votesForB},ballots);

@@ -109,7 +109,7 @@ export async function loadAdminBallots(c,bracketId,matchupId,familyId,lock=false
   const editRestriction=!match.hasStarted ? 'Voting opens at the scheduled bracket start time. Accepting an invitation does not start voting.' : match.plannedFinaleRound!=null && Number(match.roundNumber)>=Number(match.plannedFinaleRound) && match.finaleSessionId==null ? 'This round is reserved for the finale. Begin Finale Mode to record in-person votes.' : !match.roundReady ? 'Every winner from the previous round must be known before this round can be randomized and edited.' : !roundAllowed ? 'Only the current round and the immediately previous round can be edited. Older rounds are locked.' : !(match.hasOpened||match.inFinale)||Number(match.pendingFeeders) ? 'This matchup must open and both feeder winners must be decided before its ballots can be edited.' : '';
   const [participants]=await c.execute(`SELECT u.user_id AS userId,u.display_name AS displayName,u.user_role,bm.bracket_role,
     v.selected_entry_id AS selectedEntryId,v.submitted_at AS submittedAt,
-    CASE WHEN v.admin_recorded=FALSE THEN TIMESTAMPDIFF(MICROSECOND,?,v.submitted_at) END AS elapsedMicros
+    TIMESTAMPDIFF(MICROSECOND,?,v.submitted_at) AS elapsedMicros
     FROM bracket_members bm JOIN users u ON u.user_id=bm.user_id
     LEFT JOIN votes v ON v.bracket_id=bm.bracket_id AND v.user_id=bm.user_id AND v.matchup_id=? AND v.submitted_at IS NOT NULL
     WHERE bm.bracket_id=? AND bm.invitation_status='accepted' AND (CASE WHEN ?=1 THEN bm.finale_participant ELSE bm.non_finale_participant END = TRUE OR v.vote_id IS NOT NULL)
@@ -129,9 +129,16 @@ export async function saveAdminBallots(c,bracketId,matchupId,familyId,input) {
   if (!canResolveNow && match.tiebreakerOption !== 'admin_pick' && tiePick != null) throw fail(400,'The configured tiebreaker applies while voting is open.');
   if(['seed','seed_low'].includes(tiePick) && !match.seedingSize) throw fail(400,'Select Use Seeds before choosing a seed tiebreaker.');
   if(tiePick!==null && !(canResolveNow && methodSelected) && tiePick!=='admin_vote' && ![Number(match.songAEntryId),Number(match.songBEntryId)].includes(tiePick)) throw fail(400,'Choose a valid tiebreaker song.');
+  let submission;
+  if (input.ballots.some(ballot=>ballot.selectedEntryId!==null)) {
+    [[submission]]=await c.execute(
+      'SELECT CAST(NOW(6) AS CHAR) AS submittedAt,TIMESTAMPDIFF(MICROSECOND,?,NOW(6)) AS elapsedMicros',
+      [match.openedAt]
+    );
+  }
   const edited=match.participants.map(person=>{
     const edit=input.ballots.find(ballot=>ballot.userId===Number(person.userId));
-    return edit?{...person,selectedEntryId:edit.selectedEntryId}:person;
+    return edit?{...person,selectedEntryId:edit.selectedEntryId,elapsedMicros:edit.selectedEntryId===null?null:submission.elapsedMicros}:person;
   });
   const correction = tiePick === null && Object.hasOwn(input,'tieBreakEntryId') ? {...match,tieBreakEntryId:null} : match;
   const result = correctedWinner(correction, edited, tiePick);
@@ -167,9 +174,9 @@ export async function saveAdminBallots(c,bracketId,matchupId,familyId,input) {
   }
   for(const ballot of input.ballots) {
     if(ballot.selectedEntryId===null) await c.execute('DELETE FROM votes WHERE bracket_id=? AND matchup_id=? AND user_id=?',[bracketId,matchupId,ballot.userId]);
-    else await c.execute(`INSERT INTO votes (bracket_id,matchup_id,user_id,selected_entry_id,submitted_at,admin_recorded) VALUES (?,?,?,?,NOW(6),TRUE)
-      ON DUPLICATE KEY UPDATE admin_recorded=IF(submitted_at IS NULL,TRUE,admin_recorded),
-        submitted_at=COALESCE(submitted_at,VALUES(submitted_at)),selected_entry_id=VALUES(selected_entry_id)`,[bracketId,matchupId,ballot.userId,ballot.selectedEntryId]);
+    else await c.execute(`INSERT INTO votes (bracket_id,matchup_id,user_id,selected_entry_id,submitted_at,admin_recorded) VALUES (?,?,?,?,?,TRUE)
+      ON DUPLICATE KEY UPDATE selected_entry_id=VALUES(selected_entry_id),submitted_at=VALUES(submitted_at),admin_recorded=TRUE`,
+      [bracketId,matchupId,ballot.userId,ballot.selectedEntryId,submission.submittedAt]);
   }
   for(const downstream of descendants) {
     await c.execute('DELETE FROM votes WHERE bracket_id=? AND matchup_id=?',[bracketId,downstream.matchupId]);

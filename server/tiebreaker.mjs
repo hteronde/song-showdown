@@ -5,7 +5,7 @@ export function validateSeedTiebreaker(option, seedingSize) {
   if (['seed','seed_low'].includes(option) && seedingSize == null) throw new Error('Select Use Seeds before choosing a seed tiebreaker.');
 }
 
-// Speed needs a recorded participant submission for every vote on both sides.
+// Speed needs a recorded submission for every vote on both sides.
 export function speedTie({songAEntryId, songBEntryId, votesForA, votesForB}, ballots) {
   const average = (entryId, expected) => {
     if (!expected) return null;
