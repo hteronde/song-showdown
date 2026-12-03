@@ -1,3 +1,6 @@
+import { Store } from '@ngrx/store';
+import { HistoryActions } from '../../state/app.actions';
+import { selectHistory } from '../../state/app.selectors';
 import { VoteCommentTooltipComponent } from '../../brackets/ui/vote-comment-tooltip.component';
 import { BracketTiebreakerComponent } from '../../brackets/ui/bracket-tiebreaker.component';
 import { MatchupDialogDragDirective } from '../../brackets/ui/matchup-dialog-drag.directive';
@@ -12,7 +15,7 @@ import { SongAlbumArtComponent } from '../../brackets/ui/song-album-art.componen
 import { AdminBallotEditorComponent } from '../../brackets/ui/admin-ballot-editor.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthApiService } from '../../auth/data-access/auth-api.service';
 import { BracketHistoryInfo, BracketHistoryResponse, FinaleOptions, PastMatch, PastRound } from '../data-access/history.models';
@@ -112,14 +115,15 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
             await this.loadBracketDetails(this.selectedBracket.bracketId);
     }
     isBracketDetailOpen = false;
-    historyBrackets: BracketHistoryInfo[] = [];
+    private readonly store = inject(Store);
+    readonly historyCatalog = this.store.selectSignal(selectHistory);
     selectedBracket: BracketHistoryInfo | null = null;
     bracketSongs: string[] = [];
     bracketPlaylists: BracketHistoryResponse['playlists'] = [];
     bracketChampion: BracketHistoryResponse['champion'] = null;
     celebrateChampion = false;
     historyRounds: PastRound[] = [];
-    historyLoading = true;
+    historyLoading = false;
     historyError = '';
     isAdmin = false;
     finaleSetupOpen = false;
@@ -148,7 +152,7 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
     }
     ngOnInit(): void {
         this.permissionsReady = this.loadPermissions();
-        void this.loadBrackets();
+        this.store.dispatch(HistoryActions.loadRequested());
         this.routeSubscriptions.push(this.route.queryParamMap.subscribe(params => {
             if (params.get('finale') === 'setup') {
                 void this.permissionsReady.then(() => {
@@ -178,22 +182,6 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
             this.isAdmin = false;
         }
         finally {
-            if (!this.pageController.signal.aborted) this.changeDetector.markForCheck();
-        }
-    }
-    private async loadBrackets(): Promise<void> {
-        this.historyLoading = true;
-        this.historyError = '';
-        try {
-            const payload = await this.historyApi.getBrackets(this.pageController.signal);
-            if (this.pageController.signal.aborted) return;
-            this.historyBrackets = payload.brackets;
-        }
-        catch (error) {
-            if (!this.pageController.signal.aborted) this.historyError = apiErrorMessage(error, 'Could not load bracket history.');
-        }
-        finally {
-            this.historyLoading = false;
             if (!this.pageController.signal.aborted) this.changeDetector.markForCheck();
         }
     }

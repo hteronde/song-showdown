@@ -1,11 +1,11 @@
 <div class="page-wrap history-page">
   <section class="history-hero"><div class="eyebrow"><span class="tiny-disc">◷</span> THE FAMILY ARCHIVE <span class="eyebrow-divider">·</span> PAST & PRESENT</div><h1>Every bracket has a story.</h1><p class="hero-subtitle">Look back at the songs, surprises, and family champions.</p></section>
-  <div class="history-heading"><div><span class="stat-label">YOUR COLLECTION</span><h2>Bracket history</h2></div><span class="history-count">{{ historyBrackets.length }} BRACKETS</span></div>
-  <div class="notice-bar" *ngIf="historyLoading"><span class="notice-icon">◌</span><span>Loading bracket history from the database…</span></div>
-  <div class="notice-bar" *ngIf="historyError"><span class="notice-icon">!</span><span>{{ historyError }}</span></div>
-  <div class="notice-bar" role="status" *ngIf="!historyLoading && !historyError && !isBracketDetailOpen && !historyBrackets.length">No bracket history yet. Your completed brackets will appear here.</div>
+  <div class="history-heading"><div><span class="stat-label">YOUR COLLECTION</span><h2>Bracket history</h2></div><span class="history-count">{{ historyCatalog().brackets.length }} BRACKETS</span></div>
+  <div class="notice-bar" *ngIf="historyCatalog().loading || historyLoading"><span class="notice-icon">◌</span><span>Loading bracket history from the database…</span></div>
+  <div class="notice-bar" *ngIf="historyError || historyCatalog().error"><span class="notice-icon">!</span><span>{{ historyError || historyCatalog().error }}</span></div>
+  <div class="notice-bar" role="status" *ngIf="!historyCatalog().loading && !historyCatalog().error && !historyLoading && !historyError && !isBracketDetailOpen && !historyCatalog().brackets.length">No bracket history yet. Your completed brackets will appear here.</div>
   <section class="history-list" *ngIf="!isBracketDetailOpen">
-    <article class="history-card" *ngFor="let bracket of historyBrackets">
+    <article class="history-card" *ngFor="let bracket of historyCatalog().brackets">
       <div class="history-card-top">
         <a class="history-logo-link" [routerLink]="['/history', bracket.bracketId]" [attr.aria-label]="'View ' + bracketDisplayName(bracket)">
           <img class="history-bracket-logo" *ngIf="bracket.logoUrl && !failedAlbumCovers.has(bracket.logoUrl!)" [src]="bracket.logoUrl" alt="" loading="lazy" referrerpolicy="no-referrer" (error)="albumCoverFailed(bracket.logoUrl!)">
