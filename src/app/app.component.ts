@@ -75,9 +75,9 @@ export class AppComponent implements OnDestroy {
     this.store.dispatch(HistoryActions.menuClosed());
   }
 
-  selectPage(page: 'home' | 'history' | 'familyMembers' | 'songs' | 'playlists' | 'brackets'): void {
-    if (!this.isAdmin() && (['familyMembers', 'songs', 'playlists'].includes(page) || page === 'brackets' && !this.canManageBrackets())) return;
-    const routes = { home: '/home', history: '/history', familyMembers: '/manage/family-members', songs: '/manage/songs', playlists: '/manage/playlists', brackets: '/manage/brackets' } as const;
+  selectPage(page: 'home' | 'history' | 'users' | 'songs' | 'playlists' | 'brackets'): void {
+    if (!this.isAdmin() && (['users', 'songs', 'playlists'].includes(page) || page === 'brackets' && !this.canManageBrackets())) return;
+    const routes = { home: '/home', history: '/history', users: '/manage/users', songs: '/manage/songs', playlists: '/manage/playlists', brackets: '/manage/brackets' } as const;
     void this.router.navigateByUrl(routes[page]);
   }
 
@@ -95,10 +95,10 @@ export class AppComponent implements OnDestroy {
     if (this.canManageBrackets()) this.bracketsPage?.showList();
   }
 
-  get activePage(): 'home' | 'history' | 'familyMembers' | 'songs' | 'playlists' | 'brackets' {
+  get activePage(): 'home' | 'history' | 'users' | 'songs' | 'playlists' | 'brackets' {
     const path = this.router.url.split('?')[0];
     if (path.startsWith('/history')) return 'history';
-    if (path === '/manage/family-members' || path.startsWith('/manage/family-members/')) return 'familyMembers';
+    if (path === '/manage/users' || path.startsWith('/manage/users/')) return 'users';
     if (path === '/manage/songs' || path.startsWith('/manage/songs/')) return 'songs';
     if (path === '/manage/playlists' || path.startsWith('/manage/playlists/')) return 'playlists';
     if (path === '/manage/brackets' || path.startsWith('/manage/brackets/')) return 'brackets';
@@ -116,7 +116,7 @@ export class AppComponent implements OnDestroy {
 
   get pageTitle(): string {
     if (this.activeBracketId) return bracketDisplayName(this.userBrackets.find(bracket => bracket.bracketId === this.activeBracketId));
-    return ({ home: 'Home', history: 'History', familyMembers: 'Family members', songs: 'Songs', playlists: 'Playlists', brackets: 'Brackets' } as const)[this.activePage];
+    return ({ home: 'Home', history: 'History', users: 'Users', songs: 'Songs', playlists: 'Playlists', brackets: 'Brackets' } as const)[this.activePage];
   }
 
   async submitAuth(): Promise<void> {

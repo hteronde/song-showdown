@@ -25,7 +25,7 @@ const bracketAdminGuard: CanActivateFn = async () => {
 };
 
 const loadBracketsPage = () => import('./brackets/feature/brackets-page.component').then(module => module.BracketsPageComponent);
-const loadFamilyMembersPage = () => import('./family-members/feature/family-members-page.component').then(module => module.FamilyMembersPageComponent);
+const loadUsersPage = () => import('./users/feature/users-page.component').then(module => module.UsersPageComponent);
 const loadSongsPage = () => import('./songs/feature/songs-page.component').then(module => module.SongsPageComponent);
 const loadPlaylistsPage = () => import('./playlists/feature/playlists-page.component').then(module => module.PlaylistsPageComponent);
 
@@ -41,9 +41,12 @@ export const appRoutes: Routes = [
   { path: 'manage/brackets/new', loadComponent: loadBracketsPage, canActivate: [adminGuard], data: {pageMode:'add'}, title: 'Add bracket' },
   { path: 'manage/brackets/:id/edit', loadComponent: loadBracketsPage, canActivate: [bracketAdminGuard], data: {pageMode:'edit'}, title: 'Edit bracket' },
   { path: 'manage/brackets', loadComponent: loadBracketsPage, canActivate: [bracketAdminGuard], data: {pageMode:'list'}, title: 'Brackets' },
-  { path: 'manage/family-members/new', loadComponent: loadFamilyMembersPage, canActivate: [adminGuard], data: {pageMode:'add'}, title: 'Add family member' },
-  { path: 'manage/family-members/:id/edit', loadComponent: loadFamilyMembersPage, canActivate: [adminGuard], data: {pageMode:'edit'}, title: 'Edit family member' },
-  { path: 'manage/family-members', loadComponent: loadFamilyMembersPage, canActivate: [adminGuard], data: {pageMode:'list'}, title: 'Family members' },
+  { path: 'manage/family-members/new', pathMatch: 'full', redirectTo: 'manage/users/new' },
+  { path: 'manage/family-members/:id/edit', pathMatch: 'full', redirectTo: 'manage/users/:id/edit' },
+  { path: 'manage/family-members', pathMatch: 'full', redirectTo: 'manage/users' },
+  { path: 'manage/users/new', loadComponent: loadUsersPage, canActivate: [adminGuard], data: {pageMode:'add'}, title: 'Add user' },
+  { path: 'manage/users/:id/edit', loadComponent: loadUsersPage, canActivate: [adminGuard], data: {pageMode:'edit'}, title: 'Edit user' },
+  { path: 'manage/users', loadComponent: loadUsersPage, canActivate: [adminGuard], data: {pageMode:'list'}, title: 'Users' },
   { path: 'manage/songs/new', loadComponent: loadSongsPage, canActivate: [adminGuard], data: {pageMode:'add'}, title: 'Add song' },
   { path: 'manage/songs/:id/edit', loadComponent: loadSongsPage, canActivate: [adminGuard], data: {pageMode:'edit'}, title: 'Edit song' },
   { path: 'manage/songs', loadComponent: loadSongsPage, canActivate: [adminGuard], data: {pageMode:'list'}, title: 'Songs' },

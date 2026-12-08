@@ -7,7 +7,7 @@ export function sessionEmail(row,appUrl) {
   if(row.eventType==='winner') {
     const historyLink=new URL(`/history/${row.bracketId}`,appUrl).href;
     return {to:row.email,subject:`${row.title?.trim() || row.artist}: We have a winner!`,
-      text:`The winner of ${row.title?.trim() || row.artist} is “${row.winnerTitle}” by ${row.winnerArtist}!\n\nThank you for participating in this bracket and making The Song Showdown part of your time with friends and family. We hope you enjoyed the matchups!\n\nView the completed bracket and its results on the history page:\n${historyLink}`};
+      text:`The winner of ${row.title?.trim() || row.artist} is “${row.winnerTitle}” by ${row.winnerArtist}!\n\nThank you for participating in this bracket and making The Song Showdown part of your time with friends and your group. We hope you enjoyed the matchups!\n\nView the completed bracket and its results on the history page:\n${historyLink}`};
   }
   const session=`Session ${row.weekNumber} (${row.roundName})`;
   const link=new URL(`/brackets/${row.bracketId}`,appUrl).href;
@@ -41,8 +41,8 @@ const lastOnlineSession=`(${finaleRound} IS NOT NULL AND w.week_number=(
 
 const joins=`FROM bracket_weeks w JOIN brackets b ON b.bracket_id=w.bracket_id
   JOIN bracket_rounds r ON r.bracket_id=w.bracket_id AND r.round_id=w.round_id
-  JOIN bracket_members bm ON bm.bracket_id=b.bracket_id AND bm.family_id=b.family_id
-  JOIN users u ON u.user_id=bm.user_id AND u.family_id=bm.family_id
+  JOIN bracket_members bm ON bm.bracket_id=b.bracket_id AND bm.group_id=b.group_id
+  JOIN users u ON u.user_id=bm.user_id AND u.group_id=bm.group_id
   JOIN session_email_settings settings ON settings.settings_id=1`;
 const eligible=`b.automatic_emails_disabled=FALSE AND bm.invitation_status='accepted' AND bm.non_finale_participant=TRUE
   AND b.status<>'draft' AND b.start_at<=NOW(6) AND b.paused_at IS NULL

@@ -12,13 +12,13 @@ export function validateEmailChanges(changes) {
   });
 }
 // The caller wraps the whole batch in one transaction, including duplicate-email failures.
-export async function saveParticipantEmails(c,familyId,input) {
+export async function saveParticipantEmails(c,groupId,input) {
   const changes=validateEmailChanges(input?.changes);
-  const [members]=await c.execute(`SELECT user_id AS userId,email FROM users WHERE family_id=? AND user_id IN (${changes.map(()=>'?').join(',')}) ORDER BY user_id FOR UPDATE`,[familyId,...changes.map(change=>change.userId)]);
-  if(members.length!==changes.length) throw fail(403,'One or more participants do not belong to your family.');
+  const [members]=await c.execute(`SELECT user_id AS userId,email FROM users WHERE group_id=? AND user_id IN (${changes.map(()=>'?').join(',')}) ORDER BY user_id FOR UPDATE`,[groupId,...changes.map(change=>change.userId)]);
+  if(members.length!==changes.length) throw fail(403,'One or more participants do not belong to your group.');
   for(const change of changes) {
     if(members.find(member=>Number(member.userId)===change.userId).email!==change.previousEmail) throw fail(409,'An email has changed since this modal opened. Reload this page to load the latest email addresses.');
   }
-  for(const change of changes) await c.execute('UPDATE users SET email=? WHERE user_id=? AND family_id=?',[change.email,change.userId,familyId]);
+  for(const change of changes) await c.execute('UPDATE users SET email=? WHERE user_id=? AND group_id=?',[change.email,change.userId,groupId]);
   return {members:changes.map(({userId,email})=>({userId,email}))};
 }

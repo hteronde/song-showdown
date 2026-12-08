@@ -58,8 +58,8 @@ export async function getSessionPlaylistMatchups(c,bracketId) {
   return rows;
 }
 
-export async function updateBracketSessionPlaylists(c,bracketId,familyId,input) {
-  const [brackets]=await c.execute('SELECT bracket_id FROM brackets WHERE bracket_id=? AND family_id=? FOR UPDATE',[bracketId,familyId]);
+export async function updateBracketSessionPlaylists(c,bracketId,groupId,input) {
+  const [brackets]=await c.execute('SELECT bracket_id FROM brackets WHERE bracket_id=? AND group_id=? FOR UPDATE',[bracketId,groupId]);
   if(!brackets.length)throw Object.assign(new Error('Bracket not found.'),{status:404});
   if(input===undefined)throw fail('Provide a list of bracket playlists.');
   await saveSessionPlaylists(c,bracketId,input);

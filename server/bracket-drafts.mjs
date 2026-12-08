@@ -29,20 +29,20 @@ export function prepareBracketDraft(input) {
   if(settings.sessionPlaylists!==undefined)settings.sessionPlaylists=validateSessionPlaylists(settings.sessionPlaylists);
   return {title,artist,settings};
 }
-export async function saveBracketDraft(c,{bracketId,familyId,userId,input}) {
+export async function saveBracketDraft(c,{bracketId,groupId,userId,input}) {
   const {title,artist,settings}=prepareBracketDraft(input);
   if(bracketId) {
     const [rows]=await c.execute(`SELECT bracket_id,status,completed_at,
       (status='active' AND (start_at IS NULL OR start_at<=NOW())) AS hasStarted
-      FROM brackets WHERE bracket_id=? AND family_id=? FOR UPDATE`,[bracketId,familyId]);
+      FROM brackets WHERE bracket_id=? AND group_id=? FOR UPDATE`,[bracketId,groupId]);
     if(!rows.length)throw fail(404,'Bracket not found.');
     const bracket=rows[0];
     if(bracket.hasStarted||bracket.status==='complete'||bracket.completed_at)throw fail(409,'An active or completed bracket cannot be saved as a draft. Use Save changes instead.');
     const [[activity]]=await c.execute('SELECT (SELECT COUNT(*) FROM votes WHERE bracket_id=?) + (SELECT COUNT(*) FROM matchups WHERE bracket_id=? AND winner_entry_id IS NOT NULL) + (SELECT COUNT(*) FROM bracket_finale_sessions WHERE bracket_id=?) AS total',[bracketId,bracketId,bracketId]);
     if(Number(activity.total)>0)throw fail(409,'A bracket with voting history cannot be saved as a draft. Use Save changes instead.');
-    await c.execute("UPDATE brackets SET title=?,artist=?,draft_settings=?,status='draft',start_at=NULL,paused_at=NULL WHERE bracket_id=? AND family_id=?",[title,artist,JSON.stringify(settings),bracketId,familyId]);
+    await c.execute("UPDATE brackets SET title=?,artist=?,draft_settings=?,status='draft',start_at=NULL,paused_at=NULL WHERE bracket_id=? AND group_id=?",[title,artist,JSON.stringify(settings),bracketId,groupId]);
   } else {
-    const [created]=await c.execute("INSERT INTO brackets (family_id,created_by_user_id,title,artist,status,draft_settings) VALUES (?,?,?,?,'draft',?)",[familyId,userId,title,artist,JSON.stringify(settings)]);
+    const [created]=await c.execute("INSERT INTO brackets (group_id,created_by_user_id,title,artist,status,draft_settings) VALUES (?,?,?,?,'draft',?)",[groupId,userId,title,artist,JSON.stringify(settings)]);
     bracketId=Number(created.insertId);
   }
   await saveAutomaticEmailSetting(c,bracketId,settings.automaticEmailsDisabled);
@@ -59,21 +59,21 @@ export function restoreBracketDraft(row,songs) {
   return {settings,songs:restoredSongs};
 }
 
-export async function saveDraftSessionSettings(c,{bracketId,familyId,userId,input}) {
-  const [rows]=await c.execute('SELECT title,artist,status,draft_settings FROM brackets WHERE bracket_id=? AND family_id=? FOR UPDATE',[bracketId,familyId]);
+export async function saveDraftSessionSettings(c,{bracketId,groupId,userId,input}) {
+  const [rows]=await c.execute('SELECT title,artist,status,draft_settings FROM brackets WHERE bracket_id=? AND group_id=? FOR UPDATE',[bracketId,groupId]);
   if(!rows.length)throw fail(404,'Bracket not found.');
   if(rows[0].status!=='draft')throw fail(409,'This bracket is no longer a draft. Close and reopen the bracket form before saving.');
   const keys=['startAt','songCount','songsPerSession','sessionDurationMinutes','durationValue','durationUnit','finaleAt','finaleStartRound','sessionSchedule'];
   const settings=Object.fromEntries(keys.filter(key=>Object.hasOwn(input??{},key)).map(key=>[key,input[key]]));
-  return saveBracketDraft(c,{bracketId,familyId,userId,input:{...parseDraftSettings(rows[0].draft_settings),...settings,title:rows[0].title,artist:rows[0].artist}});
+  return saveBracketDraft(c,{bracketId,groupId,userId,input:{...parseDraftSettings(rows[0].draft_settings),...settings,title:rows[0].title,artist:rows[0].artist}});
 }
 
-export async function saveUndrawnBracketRandomization(c,{bracketId,familyId,mode}) {
+export async function saveUndrawnBracketRandomization(c,{bracketId,groupId,mode}) {
   if(!randomizationModes.includes(mode))throw fail(400,'Choose a valid song randomization option.');
   const [[bracket]]=await c.execute(
     `SELECT status,completed_at,draft_settings,
        EXISTS (SELECT 1 FROM matchups WHERE bracket_id=b.bracket_id) AS hasMatchups
-     FROM brackets b WHERE bracket_id=? AND family_id=? FOR UPDATE`,[bracketId,familyId]);
+     FROM brackets b WHERE bracket_id=? AND group_id=? FOR UPDATE`,[bracketId,groupId]);
   if(!bracket)throw fail(404,'Bracket not found.');
   if(bracket.status==='complete'||bracket.completed_at||bracket.hasMatchups) {
     throw fail(409,'This bracket already has a draw or has completed. Reopen the bracket before changing randomization.');

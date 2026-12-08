@@ -1,20 +1,20 @@
-export interface FamilyMember {
+export interface User {
   id: string;
   name: string;
   initials: string;
   color: string;
 }
 
-export interface FamilyMemberRecord {
+export interface UserRecord {
   userId: number;
-  familyId: number;
+  groupId: number;
   displayName: string;
   email: string;
   user_role: 'super' | 'viewer';
   joinedAt: string;
 }
 
-export interface FamilyMemberInput {
+export interface UserInput {
   displayName: string;
   email: string;
   user_role: 'super' | 'viewer';

@@ -114,10 +114,10 @@ export async function openNextUntimedWeeks(c) {
     FOR UPDATE`);
   for(const week of weeks)await c.execute('UPDATE bracket_weeks SET opens_at=NOW(6) WHERE week_id=?',[week.week_id]);
 }
-export async function getAdvanceWeekPlan(c,bracketId,familyId,lock=false) {
+export async function getAdvanceWeekPlan(c,bracketId,groupId,lock=false) {
   const [brackets]=await c.execute(`SELECT b.status,b.completed_at,b.paused_at,b.session_duration_minutes,b.finale_start_round,(b.start_at<=NOW(6)) AS hasStarted,
     (SELECT COUNT(*) FROM bracket_finale_sessions f WHERE f.bracket_id=b.bracket_id) AS finaleSessions
-    FROM brackets b WHERE b.bracket_id=? AND b.family_id=?${lock?' FOR UPDATE':''}`,[bracketId,familyId]);
+    FROM brackets b WHERE b.bracket_id=? AND b.group_id=?${lock?' FOR UPDATE':''}`,[bracketId,groupId]);
   if(!brackets.length)throw fail(404,'Bracket not found.');
   const b=brackets[0];
   if(b.hasStarted===0||b.hasStarted===null)throw fail(409,'Voting opens at the scheduled bracket start time.');
@@ -131,7 +131,7 @@ export async function getAdvanceWeekPlan(c,bracketId,familyId,lock=false) {
   if(!week||!week.opensAt||new Date(week.opensAt)>new Date()||!week.roundReady||(b.finale_start_round!=null&&week.roundNumber>=b.finale_start_round))throw fail(409,'There is no open online voting session ready to advance.');
   const next=weeks.find(w=>w.weekNumber>week.weekNumber);
   const nextOnline=next && (b.finale_start_round==null||next.roundNumber<b.finale_start_round)?next:null;
-  const schedule=await getManagedSessions(c,bracketId,familyId,lock);
+  const schedule=await getManagedSessions(c,bracketId,groupId,lock);
   const sessions=schedule.sessions.filter(row=>row.weekNumber>week.weekNumber && !row.isFinale)
     .map(row=>({...row,opensAt:Number(row.weekId)===Number(nextOnline?.weekId)?new Date().toISOString():row.opensAt}));
   return {revision:schedule.revision,sessions,weekId:Number(week.weekId),weekNumber:Number(week.weekNumber),nextWeekId:nextOnline?Number(nextOnline.weekId):null,nextWeekNumber:nextOnline?Number(nextOnline.weekNumber):null,nextClosesAt:nextOnline?.closesAt??null,noTimer:b.session_duration_minutes==null};
@@ -146,11 +146,11 @@ export function parseNextSessionEnd(input,plan,now=new Date()) {
   if(!Number.isFinite(date.getTime())||date<=now)throw fail(400,'The next session must end in the future.');
   return date;
 }
-export async function advanceWeek(c,bracketId,familyId,input) {
-  const plan=await getAdvanceWeekPlan(c,bracketId,familyId,true);
+export async function advanceWeek(c,bracketId,groupId,input) {
+  const plan=await getAdvanceWeekPlan(c,bracketId,groupId,true);
   if(input.weekId!==plan.weekId)throw fail(409,'The voting session has changed. Close and reopen this modal.');
   if(input.sessions!==undefined) {
-    const current=await getManagedSessions(c,bracketId,familyId,true);
+    const current=await getManagedSessions(c,bracketId,groupId,true);
     if(input.revision!==current.revision)throw fail(409,'Session dates or results changed. Close and reopen Advance session.');
     if(!Array.isArray(input.sessions)||input.sessions.length!==plan.sessions.length || new Set(input.sessions.map(row=>row?.weekId)).size!==plan.sessions.length)
       throw fail(400,'Provide each upcoming online session once.');

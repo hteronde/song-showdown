@@ -21,14 +21,14 @@ export async function resolveSongAlbums(c,bracketId,songs) {
     return {...song,album:album.title,year:album.year,albumCoverUrl:album.albumCoverUrl||''};
   });
 }
-export async function saveBracketAlbum(c,{bracketId,albumId,familyId,userId,input}) {
+export async function saveBracketAlbum(c,{bracketId,albumId,groupId,userId,input}) {
   const album=validateAlbum(input.album);
   if(bracketId) {
-    const [rows]=await c.execute('SELECT bracket_id FROM brackets WHERE bracket_id=? AND family_id=? FOR UPDATE',[bracketId,familyId]);
+    const [rows]=await c.execute('SELECT bracket_id FROM brackets WHERE bracket_id=? AND group_id=? FOR UPDATE',[bracketId,groupId]);
     if(!rows.length) throw Object.assign(new Error('Bracket not found.'),{status:404});
   } else {
     if(!String(input.artist||'').trim() || String(input.title??'').trim().length>160 || String(input.artist??'').trim().length>160) throw invalid('Enter a Theme before saving albums. Title and Theme can each be up to 160 characters.');
-    const [created]=await c.execute("INSERT INTO brackets (family_id,created_by_user_id,title,artist,status) VALUES (?,?,?,?,'draft')",[familyId,userId,String(input.title??'').trim(),String(input.artist).trim()]);
+    const [created]=await c.execute("INSERT INTO brackets (group_id,created_by_user_id,title,artist,status) VALUES (?,?,?,?,'draft')",[groupId,userId,String(input.title??'').trim(),String(input.artist).trim()]);
     bracketId=Number(created.insertId);
   }
   const [duplicates]=await c.execute('SELECT bracket_album_id FROM bracket_albums WHERE bracket_id=? AND title=? AND bracket_album_id<>?',[bracketId,album.title,albumId||0]);
@@ -44,8 +44,8 @@ export async function saveBracketAlbum(c,{bracketId,albumId,familyId,userId,inpu
   return {bracketId,albumId,albums:await getBracketAlbums(c,bracketId)};
 }
 
-export async function removeBracketAlbum(c,{bracketId,albumId,familyId}) {
-  const [brackets]=await c.execute('SELECT bracket_id FROM brackets WHERE bracket_id=? AND family_id=? FOR UPDATE',[bracketId,familyId]);
+export async function removeBracketAlbum(c,{bracketId,albumId,groupId}) {
+  const [brackets]=await c.execute('SELECT bracket_id FROM brackets WHERE bracket_id=? AND group_id=? FOR UPDATE',[bracketId,groupId]);
   if(!brackets.length)throw Object.assign(new Error('Bracket not found.'),{status:404});
   const [albums]=await c.execute('SELECT bracket_album_id FROM bracket_albums WHERE bracket_id=? AND bracket_album_id=? FOR UPDATE',[bracketId,albumId]);
   if(!albums.length)throw Object.assign(new Error('Album not found.'),{status:404});

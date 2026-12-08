@@ -11,7 +11,7 @@ export const selectCanManageBrackets = createSelector(selectIsAdmin, selectAuthU
   isAdmin || !!user?.canManageBrackets
 );
 export const selectCurrentMember = createSelector(selectAuthUser, user => {
-  const name = user?.displayName ?? 'Family member';
+  const name = user?.displayName ?? 'User';
   const initials = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') || 'FM';
   return {id: 'you', name, initials, color: '#c47d51'};
 });

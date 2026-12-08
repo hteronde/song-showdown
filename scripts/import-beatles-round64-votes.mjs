@@ -20,7 +20,7 @@ try {
     JOIN bracket_songs b ON b.bracket_id=m.bracket_id AND b.bracket_song_id=m.song_b_entry_id JOIN songs sb ON sb.song_id=b.song_id
     WHERE m.bracket_id=? AND r.round_number=1 ORDER BY m.matchup_id`,[bracket.bracket_id]);
   assert.equal(matches.length,32);
-  const [people]=await c.execute('SELECT u.user_id,u.display_name FROM users u JOIN bracket_members bm ON bm.user_id=u.user_id WHERE bm.bracket_id=? AND u.family_id=?',[bracket.bracket_id,bracket.family_id]);
+  const [people]=await c.execute('SELECT u.user_id,u.display_name FROM users u JOIN bracket_members bm ON bm.user_id=u.user_id WHERE bm.bracket_id=? AND u.group_id=?',[bracket.bracket_id,bracket.group_id]);
   const users=new Map();
   for(const name of source.participants) {
     const found=people.filter(person=>person.display_name===name);

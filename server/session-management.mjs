@@ -34,11 +34,11 @@ export function validateSessionDates(input,sessions,noTimer,now=new Date()) {
     return {weekId:Number(session.weekId),opensAt,closesAt};
   });
 }
-export async function getManagedSessions(c,bracketId,familyId,lock=false) {
+export async function getManagedSessions(c,bracketId,groupId,lock=false) {
   const [brackets]=await c.execute(`SELECT b.bracket_id AS bracketId,b.status AS storedStatus,b.start_at AS startAt,b.session_duration_minutes AS duration,b.paused_at AS pausedAt,
     CASE WHEN b.completed_at IS NOT NULL OR b.status='complete' THEN 'complete' WHEN b.status='draft' THEN 'draft' WHEN b.start_at>NOW() THEN 'draft' ELSE b.status END AS status,
     COALESCE(b.finale_start_round,(SELECT f.start_round_number FROM bracket_finale_sessions f WHERE f.bracket_id=b.bracket_id)) AS finaleStartRound
-    FROM brackets b WHERE b.bracket_id=? AND b.family_id=?${lock?' FOR UPDATE':''}`,[bracketId,familyId]);
+    FROM brackets b WHERE b.bracket_id=? AND b.group_id=?${lock?' FOR UPDATE':''}`,[bracketId,groupId]);
   if(!brackets.length)throw fail(404,'Bracket not found.');const bracket=brackets[0];
   const [sessions]=await c.execute(`SELECT w.week_id AS weekId,w.week_number AS weekNumber,r.round_number AS roundNumber,r.name AS roundName,w.opens_at AS opensAt,w.closes_at AS closesAt,
     (SELECT COUNT(*) FROM matchups m WHERE m.bracket_id=w.bracket_id AND m.week_id=w.week_id) AS matchupCount,
@@ -56,8 +56,8 @@ export async function getManagedSessions(c,bracketId,familyId,lock=false) {
   });
   return {isDraft:bracket.storedStatus==='draft',effectiveAt:effectiveNow.toISOString(),bracketId:Number(bracketId),startAt:bracket.startAt,status:bracket.status,noTimer:bracket.duration==null,paused:!!bracket.pausedAt,revision:sessionRevision(sessions),sessions:rows};
 }
-export async function saveManagedSessions(c,bracketId,familyId,input,{allowCompleted=false}={}) {
-  const current=await getManagedSessions(c,bracketId,familyId,true);
+export async function saveManagedSessions(c,bracketId,groupId,input,{allowCompleted=false}={}) {
+  const current=await getManagedSessions(c,bracketId,groupId,true);
   if(current.status==='complete'&&!allowCompleted)throw fail(409,'Sessions cannot be edited after the bracket is complete.');
   if(input?.revision!==current.revision)throw fail(409,'Session dates or results changed while this form was open. Close and reopen the bracket form before saving.');
   if(!current.sessions.length)throw fail(409,'Complete the bracket setup to generate its sessions first.');
@@ -65,13 +65,13 @@ export async function saveManagedSessions(c,bracketId,familyId,input,{allowCompl
   // The first session anchors bracket activation and must always have a start.
   if(!changes[0].opensAt)throw fail(400,'The first session needs a start date.');
   for(const change of changes)await c.execute('UPDATE bracket_weeks SET opens_at=?,closes_at=? WHERE bracket_id=? AND week_id=?',[change.opensAt,change.closesAt,bracketId,change.weekId]);
-  await c.execute("UPDATE brackets SET start_at=?,draft_settings=CASE WHEN status='draft' AND draft_settings IS NOT NULL THEN JSON_SET(draft_settings,'$.startAt',?) ELSE draft_settings END WHERE bracket_id=? AND family_id=?",[changes[0].opensAt,changes[0].opensAt.toISOString(),bracketId,familyId]);
-  return getManagedSessions(c,bracketId,familyId);
+  await c.execute("UPDATE brackets SET start_at=?,draft_settings=CASE WHEN status='draft' AND draft_settings IS NOT NULL THEN JSON_SET(draft_settings,'$.startAt',?) ELSE draft_settings END WHERE bracket_id=? AND group_id=?",[changes[0].opensAt,changes[0].opensAt.toISOString(),bracketId,groupId]);
+  return getManagedSessions(c,bracketId,groupId);
 }
 
-export async function applySubmittedSessionSchedule(c,bracketId,familyId,schedule,options) {
+export async function applySubmittedSessionSchedule(c,bracketId,groupId,schedule,options) {
   if(schedule===undefined)return;
-  const current=await getManagedSessions(c,bracketId,familyId,true);
+  const current=await getManagedSessions(c,bracketId,groupId,true);
   if(!Array.isArray(schedule)||schedule.length!==current.sessions.length)throw fail(400,'The session schedule must match the selected bracket size and matchups per session.');
   const weeks=new Set();
   for(const row of schedule) {
@@ -83,5 +83,5 @@ export async function applySubmittedSessionSchedule(c,bracketId,familyId,schedul
     if(!row)throw fail(400,'The session schedule must include every voting session.');
     return {weekId:Number(session.weekId),opensAt:row.opensAt,closesAt:row.closesAt};
   });
-  return saveManagedSessions(c,bracketId,familyId,{revision:current.revision,sessions:dates},options);
+  return saveManagedSessions(c,bracketId,groupId,{revision:current.revision,sessions:dates},options);
 }

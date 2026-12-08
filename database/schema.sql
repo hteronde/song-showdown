@@ -1,4 +1,4 @@
--- Starter schema for the family music bracket.
+-- Starter schema for the group music bracket.
 -- Target: MySQL 8.0.16+ (enforced CHECK constraints).
 
 CREATE DATABASE IF NOT EXISTS music_bracket
@@ -7,28 +7,28 @@ CREATE DATABASE IF NOT EXISTS music_bracket
 
 USE music_bracket;
 
-CREATE TABLE families (
-  family_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+CREATE TABLE user_groups (
+  group_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   name VARCHAR(120) NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (family_id)
+  PRIMARY KEY (group_id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE users (
   user_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  family_id BIGINT UNSIGNED NULL,
+  group_id BIGINT UNSIGNED NULL,
   email VARCHAR(254) NOT NULL,
   display_name VARCHAR(120) NOT NULL,
   `user_role` ENUM('super', 'viewer') NULL,
-  family_joined_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  group_joined_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
   -- Store a scrypt hash here. NULL means the account has not set a password yet.
   password_hash VARCHAR(255) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id),
   UNIQUE KEY uq_users_email (email),
-  UNIQUE KEY uq_users_id_family (user_id, family_id),
-  CONSTRAINT fk_users_family FOREIGN KEY (family_id)
-    REFERENCES families (family_id)
+  UNIQUE KEY uq_users_id_group (user_id, group_id),
+  CONSTRAINT fk_users_group FOREIGN KEY (group_id)
+    REFERENCES user_groups (group_id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE auth_sessions (
@@ -45,7 +45,7 @@ CREATE TABLE auth_sessions (
 
 CREATE TABLE brackets (
   bracket_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  family_id BIGINT UNSIGNED NOT NULL,
+  group_id BIGINT UNSIGNED NOT NULL,
   created_by_user_id BIGINT UNSIGNED NOT NULL,
   title VARCHAR(160) NOT NULL,
   artist VARCHAR(160) NOT NULL,
@@ -70,10 +70,10 @@ CREATE TABLE brackets (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   completed_at DATETIME(6) NULL,
   PRIMARY KEY (bracket_id),
-  KEY ix_brackets_family_status (family_id, status),
-  UNIQUE KEY uq_brackets_id_family (bracket_id, family_id),
-  CONSTRAINT fk_brackets_family FOREIGN KEY (family_id)
-    REFERENCES families (family_id),
+  KEY ix_brackets_group_status (group_id, status),
+  UNIQUE KEY uq_brackets_id_group (bracket_id, group_id),
+  CONSTRAINT fk_brackets_group FOREIGN KEY (group_id)
+    REFERENCES user_groups (group_id),
   CONSTRAINT fk_brackets_creator FOREIGN KEY (created_by_user_id)
     REFERENCES users (user_id),
   CONSTRAINT chk_brackets_session_size CHECK (songs_per_session IN (2, 4, 8)),
@@ -82,7 +82,7 @@ CREATE TABLE brackets (
 
 CREATE TABLE bracket_members (
   bracket_id BIGINT UNSIGNED NOT NULL,
-  family_id BIGINT UNSIGNED NOT NULL,
+  group_id BIGINT UNSIGNED NOT NULL,
   user_id BIGINT UNSIGNED NOT NULL,
   finale_participant BOOLEAN NOT NULL DEFAULT TRUE,
   non_finale_participant BOOLEAN NOT NULL DEFAULT TRUE,
@@ -94,10 +94,10 @@ CREATE TABLE bracket_members (
   invitation_responded_at DATETIME(6) NULL,
   joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (bracket_id, user_id),
-  CONSTRAINT fk_bracket_members_bracket FOREIGN KEY (bracket_id, family_id)
-    REFERENCES brackets (bracket_id, family_id),
-  CONSTRAINT fk_bracket_members_user_family FOREIGN KEY (user_id, family_id)
-    REFERENCES users (user_id, family_id)
+  CONSTRAINT fk_bracket_members_bracket FOREIGN KEY (bracket_id, group_id)
+    REFERENCES brackets (bracket_id, group_id),
+  CONSTRAINT fk_bracket_members_user_group FOREIGN KEY (user_id, group_id)
+    REFERENCES users (user_id, group_id)
     ON DELETE CASCADE
 ) ENGINE=InnoDB;
 

@@ -119,7 +119,7 @@ INSERT INTO led_round2_vote_seed (display_name, game_number, selected_title) VAL
 SET @led_bracket_id = (
   SELECT bracket_id FROM brackets
   WHERE artist = 'Led Zeppelin'
-    AND family_id = (SELECT family_id FROM families WHERE name = 'Morgan' ORDER BY family_id LIMIT 1)
+    AND group_id = (SELECT group_id FROM user_groups WHERE name = 'Morgan' ORDER BY group_id LIMIT 1)
   ORDER BY bracket_id LIMIT 1
 );
 

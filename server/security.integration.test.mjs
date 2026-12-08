@@ -7,7 +7,7 @@ import { bootstrapOwner } from './bootstrap-owner.mjs';
 import { completePasswordReset, tokenHash } from './password-reset.mjs';
 import { verifyPassword } from './passwords.mjs';
 
-test('MySQL: two-family isolation and verified initial setup, expiry and replay', {skip:process.env.SECURITY_DB_TESTS!=='1'}, async()=>{
+test('MySQL: two-group isolation and verified initial setup, expiry and replay', {skip:process.env.SECURITY_DB_TESTS!=='1'}, async()=>{
   const c=await mysql.createConnection({host:process.env.DB_HOST||'127.0.0.1',port:Number(process.env.DB_PORT||8889),user:process.env.DB_USER||'root',password:process.env.DB_PASSWORD||'',database:process.env.DB_NAME||'music_bracket'});
   try {
     // Connection-local token storage isolates test invitations from real recovery links.
@@ -17,30 +17,30 @@ test('MySQL: two-family isolation and verified initial setup, expiry and replay'
       expires_at DATETIME NOT NULL,used_at DATETIME NULL)`);
     await c.beginTransaction();
     const suffix=randomBytes(8).toString('hex');
-    const families=[],owners=[],members=[],brackets=[];
+    const groups=[],owners=[],members=[],brackets=[];
     for(let i=0;i<2;i++) {
-      const [family]=await c.execute('INSERT INTO families (name) VALUES (?)',[`Security regression ${suffix} ${i}`]);
-      families.push(Number(family.insertId));
-      owners.push(await bootstrapOwner(c,{familyId:families[i],email:`security-owner-${suffix}-${i}@example.com`,displayName:'Test owner',appUrl:'https://example.com'}));
-      const [member]=await c.execute("INSERT INTO users (family_id,email,display_name,user_role) VALUES (?,?,?,'viewer')",[families[i],`security-member-${suffix}-${i}@example.com`,'Test participant']);
+      const [group]=await c.execute('INSERT INTO user_groups (name) VALUES (?)',[`Security regression ${suffix} ${i}`]);
+      groups.push(Number(group.insertId));
+      owners.push(await bootstrapOwner(c,{groupId:groups[i],email:`security-owner-${suffix}-${i}@example.com`,displayName:'Test owner',appUrl:'https://example.com'}));
+      const [member]=await c.execute("INSERT INTO users (group_id,email,display_name,user_role) VALUES (?,?,?,'viewer')",[groups[i],`security-member-${suffix}-${i}@example.com`,'Test participant']);
       members.push(Number(member.insertId));
-      const [bracket]=await c.execute("INSERT INTO brackets (family_id,created_by_user_id,title,artist,status) VALUES (?,?,?,?,'complete')",[families[i],owners[i].userId,'Security regression','Test']);
+      const [bracket]=await c.execute("INSERT INTO brackets (group_id,created_by_user_id,title,artist,status) VALUES (?,?,?,?,'complete')",[groups[i],owners[i].userId,'Security regression','Test']);
       brackets.push(Number(bracket.insertId));
-      await c.execute('INSERT INTO bracket_members (bracket_id,family_id,user_id) VALUES (?,?,?)',[brackets[i],families[i],members[i]]);
+      await c.execute('INSERT INTO bracket_members (bracket_id,group_id,user_id) VALUES (?,?,?)',[brackets[i],groups[i],members[i]]);
     }
-    for(let family=0;family<2;family++) {
-      const own=brackets[family],other=brackets[1-family];
+    for(let group=0;group<2;group++) {
+      const own=brackets[group],other=brackets[1-group];
       for(const suffix of ['', '/voting','/finale-options']) {
-        await authorizeBracketRequest(c,owners[family].userId,'GET',`/api/brackets/${own}${suffix}`);
-        await authorizeBracketRequest(c,members[family],'GET',`/api/brackets/${own}${suffix}`);
-        for(const userId of [owners[family].userId,members[family]]) {
+        await authorizeBracketRequest(c,owners[group].userId,'GET',`/api/brackets/${own}${suffix}`);
+        await authorizeBracketRequest(c,members[group],'GET',`/api/brackets/${own}${suffix}`);
+        for(const userId of [owners[group].userId,members[group]]) {
           await assert.rejects(authorizeBracketRequest(c,userId,'GET',`/api/brackets/${other}${suffix}`),{status:404});
         }
       }
       for(const suffix of ['/finale','/finale/votes','/finale/participants','/finale/mode']) {
-        await authorizeBracketRequest(c,owners[family].userId,'POST',`/api/brackets/${own}${suffix}`);
-        await assert.rejects(authorizeBracketRequest(c,owners[family].userId,'POST',`/api/brackets/${other}${suffix}`),{status:404});
-        await assert.rejects(authorizeBracketRequest(c,members[family],'POST',`/api/brackets/${own}${suffix}`),{status:404});
+        await authorizeBracketRequest(c,owners[group].userId,'POST',`/api/brackets/${own}${suffix}`);
+        await assert.rejects(authorizeBracketRequest(c,owners[group].userId,'POST',`/api/brackets/${other}${suffix}`),{status:404});
+        await assert.rejects(authorizeBracketRequest(c,members[group],'POST',`/api/brackets/${own}${suffix}`),{status:404});
       }
     }
     // Use savepoints because all test records belong to the enclosing rollback transaction.

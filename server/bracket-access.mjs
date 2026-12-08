@@ -3,13 +3,13 @@ const denied = () => Object.assign(new Error('Bracket not found or not available
 // Bracket roles belong to memberships, and require acceptance before granting privileges.
 export async function authorizeBracket(connection, userId, bracketId, { manageOnly = false } = {}) {
   if (!Number.isSafeInteger(bracketId) || bracketId < 1) throw denied();
-  const [rows] = await connection.execute(`SELECT b.bracket_id AS bracketId,b.family_id AS familyId,u.user_role,
-    EXISTS (SELECT 1 FROM bracket_members bm WHERE bm.bracket_id=b.bracket_id AND bm.family_id=b.family_id
+  const [rows] = await connection.execute(`SELECT b.bracket_id AS bracketId,b.group_id AS groupId,u.user_role,
+    EXISTS (SELECT 1 FROM bracket_members bm WHERE bm.bracket_id=b.bracket_id AND bm.group_id=b.group_id
       AND bm.user_id=u.user_id AND bm.invitation_status='accepted' AND bm.bracket_role='commissioner') AS isCommissioner,
     EXISTS (SELECT 1 FROM bracket_members bm WHERE bm.bracket_id=b.bracket_id
-      AND bm.family_id=b.family_id AND bm.user_id=u.user_id AND bm.invitation_status='accepted' AND b.status<>'draft'
+      AND bm.group_id=b.group_id AND bm.user_id=u.user_id AND bm.invitation_status='accepted' AND b.status<>'draft'
       AND (bm.non_finale_participant=TRUE OR bm.finale_participant=TRUE)) AS isParticipant
-    FROM brackets b JOIN users u ON u.family_id=b.family_id
+    FROM brackets b JOIN users u ON u.group_id=b.group_id
     WHERE b.bracket_id=? AND u.user_id=?`, [bracketId, userId]);
   const access = rows[0];
   if (!access) throw denied();

@@ -1,8 +1,8 @@
 import {getManagedSessions,saveManagedSessions,validateSessionDates} from './session-management.mjs';
-export async function setBracketPaused(connection, bracketId, familyId, pause) {
+export async function setBracketPaused(connection, bracketId, groupId, pause) {
   const [rows] = await connection.execute(`SELECT b.paused_at AS pausedAt,b.status,b.start_at AS startAt,
     (b.status='active' AND b.completed_at IS NULL AND (b.start_at IS NULL OR b.start_at<=NOW())) AS canPause
-    FROM brackets b WHERE b.bracket_id=? AND b.family_id=? FOR UPDATE`,[bracketId,familyId]);
+    FROM brackets b WHERE b.bracket_id=? AND b.group_id=? FOR UPDATE`,[bracketId,groupId]);
   if (!rows.length) throw Object.assign(new Error('Bracket not found.'),{status:404});
   const bracket=rows[0];
   if (!bracket.canPause) throw Object.assign(new Error('Only an active bracket can be paused or resumed.'),{status:409});
@@ -19,8 +19,8 @@ export async function setBracketPaused(connection, bracketId, familyId, pause) {
   return { paused:pause };
 }
 
-export async function getResumeSchedule(connection,bracketId,familyId) {
-  const current=await getManagedSessions(connection,bracketId,familyId);
+export async function getResumeSchedule(connection,bracketId,groupId) {
+  const current=await getManagedSessions(connection,bracketId,groupId);
   if(!current.paused || current.status!=='active') throw Object.assign(new Error('This bracket is no longer paused. Refresh the page.'),{status:409});
   const pauseTime=new Date(current.effectiveAt).getTime(),delay=Math.max(0,Date.now()-pauseTime);
   const sessions=current.sessions.map(session=>{
@@ -34,8 +34,8 @@ export async function getResumeSchedule(connection,bracketId,familyId) {
   return {...current,sessions};
 }
 
-export async function resumeWithSchedule(connection,bracketId,familyId,input) {
-  const current=await getManagedSessions(connection,bracketId,familyId,true);
+export async function resumeWithSchedule(connection,bracketId,groupId,input) {
+  const current=await getManagedSessions(connection,bracketId,groupId,true);
   if(!current.paused || current.status!=='active' || current.effectiveAt!==input.pausedAt || current.revision!==input.revision)
     throw Object.assign(new Error('The bracket or session dates changed. Close and reopen Resume bracket.'),{status:409});
   const changes=validateSessionDates(input.sessions,current.sessions,current.noTimer);
@@ -52,7 +52,7 @@ export async function resumeWithSchedule(connection,bracketId,familyId,input) {
   }
   // Persist exactly the reviewed dates and clear the pause in the same transaction.
   // Do not apply the automatic pause-duration shift a second time.
-  await saveManagedSessions(connection,bracketId,familyId,input);
+  await saveManagedSessions(connection,bracketId,groupId,input);
   await connection.execute('UPDATE brackets SET paused_at=NULL WHERE bracket_id=?',[bracketId]);
   return {paused:false};
 }

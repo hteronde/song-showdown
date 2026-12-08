@@ -4,20 +4,20 @@ import {Subscription} from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, OnInit, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { FamilyMembersApiService } from '../data-access/family-members-api.service';
-import { FamilyMemberInput, FamilyMemberRecord } from '../data-access/family-member.model';
+import { UsersApiService } from '../data-access/users-api.service';
+import { UserInput, UserRecord } from '../data-access/user.model';
 
 @Component({
-  selector: 'app-family-members-page',
+  selector: 'app-users-page',
   standalone: true,
   imports: [CommonModule, FormsModule],
-  templateUrl: './family-members-page.component.html'
+  templateUrl: './users-page.component.html'
 })
-export class FamilyMembersPageComponent implements OnInit, OnDestroy {
-  constructor(private readonly route:ActivatedRoute,private readonly router:Router,private readonly changeDetector:ChangeDetectorRef,private readonly familyMembersApi: FamilyMembersApiService) {}
+export class UsersPageComponent implements OnInit, OnDestroy {
+  constructor(private readonly route:ActivatedRoute,private readonly router:Router,private readonly changeDetector:ChangeDetectorRef,private readonly usersApi: UsersApiService) {}
 
-  members: FamilyMemberRecord[] = [];
-  draft: FamilyMemberInput = this.emptyDraft();
+  members: UserRecord[] = [];
+  draft: UserInput = this.emptyDraft();
   editingId: number | null = null;
   loading = true;
   saving = false;
@@ -45,8 +45,8 @@ export class FamilyMembersPageComponent implements OnInit, OnDestroy {
     }
     this.changeDetector.markForCheck();
   }
-  add():void {void this.router.navigate(['/manage/family-members/new']);}
-  edit(member:FamilyMemberRecord):void {void this.router.navigate(['/manage/family-members',member.userId,'edit']);}
+  add():void {void this.router.navigate(['/manage/users/new']);}
+  edit(member:UserRecord):void {void this.router.navigate(['/manage/users',member.userId,'edit']);}
 
 
   async loadMembers(): Promise<void> {
@@ -54,22 +54,22 @@ export class FamilyMembersPageComponent implements OnInit, OnDestroy {
     const controller = this.readController = new AbortController();
     this.loading = true;
     try {
-      const items = await this.familyMembersApi.getAll(controller.signal);
+      const items = await this.usersApi.getAll(controller.signal);
       if (controller.signal.aborted) return;
       this.members = items;
       if (!controller.signal.aborted) this.error = '';
     } catch (error) {
-      if (!controller.signal.aborted) this.error = apiErrorMessage(error, 'Could not load family members.');
+      if (!controller.signal.aborted) this.error = apiErrorMessage(error, 'Could not load users.');
     } finally { if (!controller.signal.aborted) {this.loading = false;this.changeDetector.markForCheck();} }
   }
 
-  private populateDraft(member: FamilyMemberRecord): void {
+  private populateDraft(member: UserRecord): void {
     this.editingId = member.userId;
     this.draft = { displayName: member.displayName, email: member.email, user_role: member.user_role };
     this.success = '';
   }
 
-  cancelEdit():void {if(!this.saving)void this.router.navigate(['/manage/family-members']);}
+  cancelEdit():void {if(!this.saving)void this.router.navigate(['/manage/users']);}
 
   async saveMember(): Promise<void> {
     if(this.saving||this.loading||this.pageMode==='list'||(this.pageMode==='edit'&&this.editingId===null))return;
@@ -77,23 +77,23 @@ export class FamilyMembersPageComponent implements OnInit, OnDestroy {
     this.error = '';
     this.success = '';
     try {
-      if (this.editingId === null) await this.familyMembersApi.create(this.draft);
-      else await this.familyMembersApi.update(this.editingId, this.draft);
-      this.success = this.editingId === null ? 'Family member added.' : 'Family member updated.';
-      await this.router.navigate(['/manage/family-members'],{state:{message:this.success}});
-    } catch (error) { this.error = apiErrorMessage(error, 'Could not save this family member.'); }
+      if (this.editingId === null) await this.usersApi.create(this.draft);
+      else await this.usersApi.update(this.editingId, this.draft);
+      this.success = this.editingId === null ? 'User added.' : 'User updated.';
+      await this.router.navigate(['/manage/users'],{state:{message:this.success}});
+    } catch (error) { this.error = apiErrorMessage(error, 'Could not save this user.'); }
     finally { this.saving = false;this.changeDetector.markForCheck(); }
   }
 
-  async deleteMember(member: FamilyMemberRecord): Promise<void> {
-    if (!window.confirm(`Remove ${member.displayName} from the Morgan family? Their user account and existing votes will be kept.`)) return;
+  async deleteMember(member: UserRecord): Promise<void> {
+    if (!window.confirm(`Remove ${member.displayName} from this group? Their user account and existing votes will be kept.`)) return;
     this.error = '';
     try {
-      await this.familyMembersApi.remove(member);
+      await this.usersApi.remove(member);
       if (this.editingId === member.userId) this.cancelEdit();
-      this.success = 'Family member removed from the family.';
+      this.success = 'User removed from the group.';
       await this.loadMembers();
-    } catch (error) { this.error = apiErrorMessage(error, 'Could not remove this family member.'); }
+    } catch (error) { this.error = apiErrorMessage(error, 'Could not remove this user.'); }
   }
 
   private emptyDraft(): { displayName: string; email: string; user_role: 'super' | 'viewer' } {

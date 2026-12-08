@@ -33,7 +33,7 @@ export class BracketsApiService {
     return data.brackets ?? [];
   }
 
-  saveParticipants(bracketId:number|null,input:{invitationChanges?:{userId:number;previousStatus:'pending'|'accepted'|'declined';status:'accepted'|'declined'}[];participantRoles?:Record<number,'member'|'commissioner'>;participantIds:number[];changes:Array<{userId:number;email:string;previousEmail:string}>;title:string;artist:string}):Promise<{bracketId:number;participantIds:number[];members:Array<{userId:number;email:string}>;invitations?:InvitationDelivery;statusEmails?:InvitationDelivery}> {
+  saveParticipants(bracketId:number|null,input:{newParticipant?:{displayName:string;email:string};invitationChanges?:{userId:number;previousStatus:'pending'|'accepted'|'declined'|null;status:'accepted'|'declined'}[];participantRoles?:Record<number,'member'|'commissioner'>;participantIds:number[];changes:Array<{userId:number;email:string;previousEmail:string}>;title:string;artist:string}):Promise<{bracketId:number;participantIds:number[];addedParticipant?:BracketParticipant;members:Array<{userId:number;email:string}>;invitations?:InvitationDelivery;statusEmails?:InvitationDelivery}> {
     return this.request(`${this.baseUrl}${bracketId?'/'+bracketId:''}/participants`,{method:'PUT',body:JSON.stringify(input),timeoutMs:120000});
   }
 

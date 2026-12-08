@@ -482,10 +482,21 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
     participantIds: number[] = [];
     @ViewChild('participantsDialog')
     participantsDialog?: ElementRef<HTMLDialogElement>;
-    openParticipantsModal(): void { this.participantEditor.open(this.participantIds, this.members, this.participantRoles, this.invitations); this.participantsDialog?.nativeElement.showModal(); }
+    newParticipant: {displayName: string; email: string} | null = null;
+    openParticipantsModal(): void {
+        this.newParticipant = null;
+        this.participantEditor.open(this.participantIds, this.members, this.participantRoles, this.invitations);
+        this.participantsDialog?.nativeElement.showModal();
+    }
     closeParticipantsModal(): void {
         if (!this.participantEditor.saving)
             this.participantsDialog?.nativeElement.close();
+    }
+    get selectedParticipants(): BracketParticipant[] {
+        return this.members.filter(member => this.participantEditor.ids.includes(member.userId));
+    }
+    get availableParticipants(): BracketParticipant[] {
+        return this.members.filter(member => !this.participantEditor.ids.includes(member.userId));
     }
     get allParticipantsSelected(): boolean { return this.participantEditor.allSelected(this.members); }
     selectAllParticipants(): void { this.participantEditor.selectAll(this.members); }
@@ -502,9 +513,10 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         this.participantEditor.saving = true;
         this.participantEditor.error = '';
         try {
-            const result = await this.bracketsApi.saveParticipants(this.editingId, { invitationChanges: this.participantEditor.invitationChanges, participantIds: this.participantEditor.ids, participantRoles: Object.fromEntries(this.participantEditor.ids.map(id => [id,this.participantEditor.roles[id] ?? 'member'])), changes, title: this.title, artist: this.artist });
+            const result = await this.bracketsApi.saveParticipants(this.editingId, { newParticipant: this.newParticipant ?? undefined, invitationChanges: this.isSuper ? this.participantEditor.invitationChanges : undefined, participantIds: this.participantEditor.ids, participantRoles: Object.fromEntries(this.participantEditor.ids.map(id => [id,this.participantEditor.roles[id] ?? 'member'])), changes, title: this.title, artist: this.artist });
             this.editingId = result.bracketId;
             this.members = this.members.map(member => ({ ...member, email: result.members.find(item => item.userId === member.userId)?.email ?? member.email }));
+            if (result.addedParticipant) this.members = [...this.members, result.addedParticipant].sort((a,b) => a.displayName.localeCompare(b.displayName));
             this.participantIds = [...result.participantIds];
             this.participantRoles = Object.fromEntries(this.participantIds.map(id => [id,this.participantEditor.roles[id] ?? 'member']));
             this.refreshFieldErrors();
@@ -516,7 +528,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             this.showSessionToast(result.statusEmails?.failed ? 'Participants saved; status email delivery failed' : 'Participants Saved', result.statusEmails?.failed ? 'error' : 'success');
         }
         catch (error) {
-            this.participantEditor.error = error instanceof Error ? error.message : 'Could not save participant emails.';
+            this.participantEditor.error = error instanceof Error ? error.message : 'Could not save participants.';
         }
         finally {
             this.participantEditor.saving = false;

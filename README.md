@@ -1,6 +1,6 @@
 # Song Showdown
 
-A family song tournament application built with Angular, a Node API, and MySQL. Database-backed brackets support participant voting, administration, tournament progression, Finale Mode, and recorded history. The default home page welcomes members to The Song Showdown.
+A group song tournament application built with Angular, a Node API, and MySQL. Database-backed brackets support participant voting, administration, tournament progression, Finale Mode, and recorded history. The default home page welcomes members to The Song Showdown.
 
 ## Implemented capabilities
 
@@ -13,7 +13,7 @@ The following table describes code paths present in the project. It does not est
 | Bracket administration | Creation, drafts, duplication, participant assignment, songs, albums, schedules, and playlists | `src/app/brackets/feature/`, `server/bracket-drafts.mjs`, `server/duplicate-bracket.mjs`, `server/session-management.mjs` |
 | Tournament rules | Seeding, randomization, tie resolution, winner advancement, and finale workflows | `server/bracket-seeding.mjs`, `server/round-randomization.mjs`, `server/tiebreaker.mjs`, `server/admin-ballots.mjs`, `server/session-progression.mjs` |
 | Operational behavior | Pause/resume, timed and untimed sessions, manual week advancement, and periodic server progression | `server/bracket-pause.mjs`, `server/session-progression.mjs`, `server/api-server.mjs` |
-| Privacy and authorization | Anonymous-ballot filtering, users' own saved votes, unrevealed-song projection, and family/participant access checks | `server/ballot-privacy.mjs`, `server/member-bracket-view.mjs`, `server/bracket-access.mjs` |
+| Privacy and authorization | Anonymous-ballot filtering, users' own saved votes, unrevealed-song projection, and group/participant access checks | `server/ballot-privacy.mjs`, `server/member-bracket-view.mjs`, `server/bracket-access.mjs` |
 
 ## Database-backed pages and remaining demo behavior
 
@@ -22,7 +22,7 @@ The following table describes code paths present in the project. It does not est
 - `/home`, the default route after a normal login, displays the welcome page. The old `/brackets` home address redirects to `/home`. Signing in from a bracket invitation preserves the requested bracket URL.
 - `AppComponent.copyInvite()` copies a link containing the fixed sample code `FLEETWOOD-2025`. There is no implemented invitation/join flow behind this control. This sample link is separate from the single-use password setup/recovery links.
 
-Manual Radiohead testing has covered the main participant, voting, advancement, anonymous-voting, administration, finale, and completion flows. This is limited test evidence, not a blanket runtime guarantee. Simultaneous participant submission was not verified in that manual test. Automated tests cover individual rules and regression cases; the optional MySQL security integration test has a narrower family-authorization and token-lifecycle scope.
+Manual Radiohead testing has covered the main participant, voting, advancement, anonymous-voting, administration, finale, and completion flows. This is limited test evidence, not a blanket runtime guarantee. Simultaneous participant submission was not verified in that manual test. Automated tests cover individual rules and regression cases; the optional MySQL security integration test has a narrower group-authorization and token-lifecycle scope.
 
 ## Angular page layout
 
@@ -30,7 +30,7 @@ Manual Radiohead testing has covered the main participant, voting, advancement, 
 - `src/app/home/feature/` holds the welcome page.
 - `src/app/brackets/feature/` holds database-backed bracket voting and bracket management; `brackets/data-access/` holds their API services and models.
 - `src/app/history/feature/` holds the bracket history page; `history/data-access/` holds its API service and bracket models.
-- `src/app/family-members/feature/` holds family member management; `family-members/data-access/` holds its API service and models.
+- `src/app/users/feature/` holds user management; `users/data-access/` holds its API service and models.
 - `src/app/songs/feature/` holds song catalog management; `songs/data-access/` holds its API service and models.
 - `src/app/brackets/state/` holds settings validation, song/seed editing rules, participant drafts, and voting drafts/request versions. These modules do not depend on Angular rendering or dialogs.
 - `src/app/brackets/feature/session-schedule.ts` owns schedule calculations, date-input conversion, duration conversion, and session payload construction.
@@ -50,7 +50,7 @@ npm run dev
 
 Open the local URL printed by Angular CLI. Run `npm run build` to create a production build in `dist/song-showdown`.
 
-Log in with the email stored on your family account as the username. If the account has no password yet, choose “First time? Request a password link” and follow the emailed link; passwords must be at least 8 characters. Email and a new password alone cannot claim an account. Passwords are stored as scrypt hashes. A successful login creates a 14-day HttpOnly session cookie; use **Log out** to revoke it. For existing databases, run `database/migrate_auth_sessions.sql` once before starting the API.
+Log in with the email stored on your group account as the username. If the account has no password yet, choose “First time? Request a password link” and follow the emailed link; passwords must be at least 8 characters. Email and a new password alone cannot claim an account. Passwords are stored as scrypt hashes. A successful login creates a 14-day HttpOnly session cookie; use **Log out** to revoke it. For existing databases, run `database/migrate_auth_sessions.sql` once before starting the API.
 
 ## Connect the application to MAMP MySQL
 
@@ -59,7 +59,7 @@ Log in with the email stored on your family account as the username. If the acco
 3. In one Terminal tab, run `npm run start:api`.
 4. In another Terminal tab, run `npm run dev` and open the Angular URL.
 
-To add the completed Cake bracket to the database, run `database/seed_cake_bracket_history.sql` in MySQL Workbench. It adds the 16-song bracket and its 15 recorded matchups to the Morgan family history.
+To add the completed Cake bracket to the database, run `database/seed_cake_bracket_history.sql` in MySQL Workbench. It adds the 16-song bracket and its 15 recorded matchups to the Morgan group history.
 
 For existing databases, run `database/migrate_bracket_finale.sql` once before using Finale Mode. Open a bracket in History and choose “Run finale mode” to select the starting round and participants. Earlier rounds stay recorded; votes and winners from the selected round onward are cleared. Matchups unlock round by round, and the admin records each participant's choice. The ballot editor defaults to the bracket's configured tiebreaker, and the admin can select a different method when needed. A tied vote without a usable tiebreaker remains unresolved. Finale Mode can be paused and resumed without clearing progress; `database/migrate_bracket_finale_pause.sql` adds that support to databases that already have the initial Finale Mode migration.
 
@@ -73,17 +73,19 @@ The browser calls the local Node API; the API reads MySQL. Database credentials 
 - `GET /api/auth/session`, `POST /api/auth/login`, `POST /api/auth/setup-password`, and `POST /api/auth/logout` manage login sessions. Password setup requires an expiring, single-use email token in `{token,password}` and does not automatically sign in. `/setup-password` and `/reset-password` both consume the same verified token flow.
 - `GET /api/my/brackets` returns the signed-in participant's active and upcoming bracket links.
 - `GET /api/brackets/:bracketId/voting` returns the participant bracket view, including session state, saved selections, and privacy-filtered matchups.
-- `GET /api/brackets` lists brackets for the signed-in user's family; an optional `familyId` must match that family.
+- `GET /api/brackets` lists brackets for the signed-in user's group; an optional `groupId` must match that group.
 - `/api/admin/brackets` and its subroutes provide bracket creation/editing, drafts, duplication, participants, songs, albums, schedules, playlists, pause/resume, manual advancement, and ballot correction.
 - `GET /api/brackets/:bracketId` returns bracket metadata, songs, playlists, rounds, matchups, and the recorded champion.
-- `GET /api/brackets/:bracketId/finale-options`, `POST /api/brackets/:bracketId/finale`, `POST /api/brackets/:bracketId/finale/participants`, and `POST /api/brackets/:bracketId/finale/votes` support Finale Mode. The API derives the user from the login session, enforces family and participant access before bracket reads, and requires a super user in the same family or an accepted bracket commissioner for finale modifications. Client-supplied admin IDs do not grant access. Ballot submissions advance a winner after every selected participant has voted.
-- `bracket_members` links general participants to individual brackets, so participation can differ from one bracket to another. The `non_finale_participant` and `finale_participant` flags control eligibility in earlier rounds and the finale independently. The database ensures each user belongs to that bracket's family.
-- `GET /api/family-members?familyId=1`, `POST /api/family-members`, `PUT /api/family-members/:userId`, and `DELETE /api/family-members/:userId?familyId=1` manage users assigned to the authenticated super user's family; any requested family ID must match that family. A user's family and family role are stored directly on `users`; removing a member unlinks them and their bracket participation while retaining their account and votes.
+- `GET /api/brackets/:bracketId/finale-options`, `POST /api/brackets/:bracketId/finale`, `POST /api/brackets/:bracketId/finale/participants`, and `POST /api/brackets/:bracketId/finale/votes` support Finale Mode. The API derives the user from the login session, enforces group and participant access before bracket reads, and requires a super user in the same group or an accepted bracket commissioner for finale modifications. Client-supplied admin IDs do not grant access. Ballot submissions advance a winner after every selected participant has voted.
+- `bracket_members` links general participants to individual brackets, so participation can differ from one bracket to another. The `non_finale_participant` and `finale_participant` flags control eligibility in earlier rounds and the finale independently. The database ensures each user belongs to that bracket's group.
+- `GET /api/users?groupId=1`, `POST /api/users`, `PUT /api/users/:userId`, and `DELETE /api/users/:userId?groupId=1` manage users assigned to the authenticated super user's group; any requested group ID must match that group. A user's group assignment and global role are stored directly on `users`; removing a user unlinks them and their bracket participation while retaining their account and votes.
 - `GET /api/songs`, `POST /api/songs`, `PUT /api/songs/:songId`, and `DELETE /api/songs/:songId` manage the shared song catalog. MySQL prevents deleting a song already linked to a bracket.
 - `GET /api/playlist-options` returns brackets and weeks available for playlist assignment. `GET /api/playlists`, `POST /api/playlists`, `PUT /api/playlists/:playlistId`, and `DELETE /api/playlists/:playlistId` manage bracket and week playlist links.
 - `POST /api/matchups/:matchupId/votes` submits or updates one user's vote while the bracket is active and its week is open. The JSON body is `{ "userId": 1, "selectedEntryId": 42, "comment": "Optional note" }`. The selected entry must be one of the matchup's two songs, and the user must be a participant in that specific bracket. Re-submitting replaces that user's vote for the matchup.
 
-For an existing database, run `database/migrate_bracket_members.sql` once to add bracket-specific participation, then run `database/migrate_single_family.sql` once to move family assignment and role onto `users` and remove `family_members`. The latter assumes each existing user belongs to at most one family.
+For an existing database, run `database/migrate_bracket_members.sql` once to add bracket-specific participation, then run `database/migrate_single_family.sql` once to move group assignment and role onto `users` and remove `family_members`. The latter assumes each existing user belongs to at most one group.
+
+For a database already using the single-group schema, run [the Group terminology migration](database/migrate_group_terminology.sql) once against the application database before starting the updated API. Run its statements in order on the database you deploy to. The migration renames the group table and columns in place and retains user, bracket, and vote IDs. Fresh installs get the renamed schema from `schema.sql`.
 
 Run `database/migrate_vote_bracket_id.sql` once on an existing database to add `votes.bracket_id`, backfill it from each matchup, and enforce that the vote and matchup belong to the same bracket. New API votes and Led Zeppelin vote seed scripts write the bracket ID directly.
 
@@ -107,23 +109,23 @@ Run automated rule, input-validation, security, and regression tests with `npm r
 
 Run `database/migrate_password_reset.sql` once for an existing database, then restart the API. Choose **Forgot password?** on the login screen and enter the account email. In local development, copy the reset link from the API terminal. Links expire after 30 minutes, can only be used once, and are stored as hashes. Requests are limited to one per account per minute. Resetting a password revokes all existing sessions; sign in again afterward.
 
-For production email delivery through Resend, verify your sending domain and set `RESEND_API_KEY`, `EMAIL_FROM` (for example `Song Showdown <noreply@mail.thesongshowdown.com>`), and `APP_URL=https://thesongshowdown.com` on the server. Use a sending-only API key restricted to your domain. Both first-time password setup and password recovery use this delivery path; the account must already belong to a family. Resend takes precedence when its key is configured and requires `EMAIL_FROM`. Keep credentials out of source control and disable email click tracking for reset links.
+For production email delivery through Resend, verify your sending domain and set `RESEND_API_KEY`, `EMAIL_FROM` (for example `Song Showdown <noreply@mail.thesongshowdown.com>`), and `APP_URL=https://thesongshowdown.com` on the server. Use a sending-only API key restricted to your domain. Both first-time password setup and password recovery use this delivery path; the account must already belong to a group. Resend takes precedence when its key is configured and requires `EMAIL_FROM`. Keep credentials out of source control and disable email click tracking for reset links.
 
-The existing webhook adapter remains supported when no Resend key is configured: set `PASSWORD_RESET_EMAIL_WEBHOOK` to an endpoint that sends email from JSON fields `to`, `subject`, and `text`; `PASSWORD_RESET_EMAIL_SECRET` supplies an optional Bearer credential. Production requires a configured provider and an HTTPS `APP_URL`, and never logs reset links. Unknown emails receive the same confirmation as existing accounts. Provider failures are logged generically without secrets; check the provider dashboard for delivery status. After deployment, test both setup and recovery with existing family accounts, verify receipt and the public link domain, and confirm the link cannot be reused.
+The existing webhook adapter remains supported when no Resend key is configured: set `PASSWORD_RESET_EMAIL_WEBHOOK` to an endpoint that sends email from JSON fields `to`, `subject`, and `text`; `PASSWORD_RESET_EMAIL_SECRET` supplies an optional Bearer credential. Production requires a configured provider and an HTTPS `APP_URL`, and never logs reset links. Unknown emails receive the same confirmation as existing accounts. Provider failures are logged generically without secrets; check the provider dashboard for delivery status. After deployment, test both setup and recovery with existing group accounts, verify receipt and the public link domain, and confirm the link cannot be reused.
 
 ## Account setup and bracket access
 
 Initial passwords and password recovery both require a 30-minute, single-use email token, stored only as a hash. Run `database/migrate_password_reset.sql` on existing databases if not already applied. Configure email delivery as described above; without it, local development prints links only to the operator’s terminal. Existing initialized accounts continue to use normal login.
 
-Create the first owner through the operator-only CLI with database access, after creating the family:
+Create the first owner through the operator-only CLI with database access, after creating the group:
 
 ```sh
-node --env-file-if-exists=.env scripts/bootstrap-owner.mjs FAMILY_ID owner@example.com "Owner name"
+node --env-file-if-exists=.env scripts/bootstrap-owner.mjs GROUP_ID owner@example.com "Owner name"
 ```
 
-The command refuses to replace an owner or reuse an existing email. It creates an uninitialized owner and prints a private setup link for the operator to deliver to the intended owner. There is no public owner registration endpoint. Do not run it for a family that already has an owner; use verified email recovery instead.
+The command refuses to replace an owner or reuse an existing email. It creates an uninitialized owner and prints a private setup link for the operator to deliver to the intended owner. There is no public owner registration endpoint. Do not run it for a group that already has an owner; use verified email recovery instead.
 
-All bracket ID routes (including history, voting, finale options, finale writes, and admin subroutes) pass through shared authorization. Owners are limited to their own family; members must belong to the same family and participate in the bracket. Matchup voting resolves its bracket before applying the same check. Missing or inaccessible brackets return 404 without returning bracket details.
+All bracket ID routes (including history, voting, finale options, finale writes, and admin subroutes) pass through shared authorization. Owners are limited to their own group; members must belong to the same group and participate in the bracket. Matchup voting resolves its bracket before applying the same check. Missing or inaccessible brackets return 404 without returning bracket details.
 
 Run security unit regressions with `npm run test:api`. To run the MySQL security integration check:
 
@@ -131,7 +133,7 @@ Run security unit regressions with `npm run test:api`. To run the MySQL security
 SECURITY_DB_TESTS=1 node --env-file-if-exists=.env --test server/security.integration.test.mjs
 ```
 
-This check creates two test families inside a transaction, uses connection-local token storage, and rolls back all test records. It checks family isolation, initial password setup, token expiry, and token replay.
+This check creates two test groups inside a transaction, uses connection-local token storage, and rolls back all test records. It checks group isolation, initial password setup, token expiry, and token replay.
 
 ## Authentication abuse controls
 
@@ -178,7 +180,7 @@ Connection settings use `.env`'s `DB_HOST`, `DB_PORT`, `DB_USER`, and `DB_PASSWO
 The suite exercises:
 
 - Real HTTP login/session cookies, logout, email-only setup rejection, reset-token expiry and single use.
-- Two-family isolation for bracket history, voting, finale options, finale writes, and management access.
+- Two-group isolation for bracket history, voting, finale options, finale writes, and management access.
 - Vote submission, refreshed saved selections, replacement of an existing vote, identity checks, and anonymous-ballot filtering.
 - Actual MySQL foreign keys, winner constraints and vote-validation triggers.
 - Transaction rollback when a test-only trigger rejects the second ballot after the first write has succeeded.
@@ -194,7 +196,7 @@ Before deploying invitation support to an existing database, run `database/migra
 
 Publishing a bracket or adding participants to a published bracket sends each newly selected participant an email using the configured Resend sender (or legacy webhook). Saving drafts does not send email. Invitations include only title, theme, start date/time labeled America/Chicago, and the `/brackets/:id` link under `APP_URL`. The form stores newly entered start times as an absolute instant; the invitation page displays them in the recipient's local time.
 
-Recipients sign in with their existing family account, or request a first-time password link, then Accept or Decline on the bracket page. The invitation is tied to the authenticated user, not a forwarded email link. Before acceptance, the API withholds songs, playlists, matchup schedules, results, and bracket history. Pending/declined participants cannot vote or count toward untimed all-voted progression or finale ballots. Owners retain administrative visibility. A participant who declined can reopen the original bracket invitation link and choose “Change my mind — join bracket” to accept. This restores access without changing scheduled voting times. Removed memberships cannot be restored this way; an admin must re-invite them.
+Recipients sign in with their existing group account, or request a first-time password link, then Accept or Decline on the bracket page. The invitation is tied to the authenticated user, not a forwarded email link. Before acceptance, the API withholds songs, playlists, matchup schedules, results, and bracket history. Pending/declined participants cannot vote or count toward untimed all-voted progression or finale ballots. Owners retain administrative visibility. A participant who declined can reopen the original bracket invitation link and choose “Change my mind — join bracket” to accept. This restores access without changing scheduled voting times. Removed memberships cannot be restored this way; an admin must re-invite them.
 
 Edit Bracket shows response and email-delivery states. Manage Participants saves removals immediately (including removing everyone), revokes access, and preserves recorded votes/results. Re-adding a removed participant requires acceptance again. Rebuilding a bracket preserves existing participants' responses. Failed or unsent emails can be retried with **Send unsent / retry failed invitations**; successful emails are not resent by ordinary edits. Failures have a one-minute retry cooldown; interrupted sending attempts can be retried after a ten-minute lease. Delivery is attempted after committing bracket changes, so a delivery failure does not undo a saved bracket. A provider success followed by a process crash before recording success can result in a duplicate invitation on retry, but never grants access without acceptance.
 
@@ -204,7 +206,7 @@ Test with a small published bracket and member account: verify email content, pe
 
 Existing installations must run `database/migrate_user_and_bracket_roles.sql` once, after the invitation migration. Back up MySQL, stop the old API, run this migration against `music_bracket`, then start/deploy the updated API. This renames `users.role` to `users.user_role`, converts `owner` to `super` and `member` to `viewer`, and adds `bracket_members.bracket_role`. Fresh installs use the updated schema directly and must not run the migration.
 
-`super` retains family administration; `viewer` has no global management rights. Super users assign Member or Commissioner from Edit bracket → Participants. A commissioner must accept their invitation before gaining editing rights for that bracket. Members can vote and see permitted bracket content, but cannot edit bracket settings. Only super users can assign roles, change accounts, or create/duplicate/delete brackets. Bracket roles belong to `bracket_members`, since each participant can have a different role in each bracket. Existing super-user memberships migrate to commissioner; all other memberships default to member.
+`super` retains group administration; `viewer` has no global management rights. Super users assign Member or Commissioner from Edit bracket → Participants. A commissioner must accept their invitation before gaining editing rights for that bracket. Members can vote and see permitted bracket content, but cannot edit bracket settings. Only super users can assign roles, change accounts, or create/duplicate/delete brackets. Bracket roles belong to `bracket_members`, since each participant can have a different role in each bracket. Existing super-user memberships migrate to commissioner; all other memberships default to member.
 
 ### Railway production startup
 

@@ -21,8 +21,8 @@ export async function sendBracketEmail(pool, bracketId, input, {deliver=deliverE
   const {subject, body, requestId, recipientIds} = parseBracketEmail(input);
   if (!passwordEmailConfigured(env)) throw fail(503, 'Email delivery is not configured.');
   const [eligibleRecipients] = await pool.execute(`SELECT DISTINCT u.user_id AS userId,u.email
-    FROM bracket_members bm JOIN brackets b ON b.bracket_id=bm.bracket_id AND b.family_id=bm.family_id
-    JOIN users u ON u.user_id=bm.user_id AND u.family_id=b.family_id
+    FROM bracket_members bm JOIN brackets b ON b.bracket_id=bm.bracket_id AND b.group_id=bm.group_id
+    JOIN users u ON u.user_id=bm.user_id AND u.group_id=b.group_id
     WHERE bm.bracket_id=? AND bm.invitation_status='accepted'
     ORDER BY u.user_id`, [bracketId]);
   if (recipientIds?.some(id=>!eligibleRecipients.some(recipient=>Number(recipient.userId)===id)))

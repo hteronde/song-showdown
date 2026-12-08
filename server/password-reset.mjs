@@ -14,7 +14,7 @@ export async function requestPasswordReset(pool, username, deliver) {
   let delivery;
   try {
     await connection.beginTransaction();
-    const [users] = await connection.execute('SELECT user_id, email FROM users WHERE family_id IS NOT NULL AND LOWER(email) = LOWER(?) LIMIT 1 FOR UPDATE', [username]);
+    const [users] = await connection.execute('SELECT user_id, email FROM users WHERE group_id IS NOT NULL AND LOWER(email) = LOWER(?) LIMIT 1 FOR UPDATE', [username]);
     if (users.length) {
       const user = users[0];
       const [recent] = await connection.execute('SELECT token_hash FROM password_reset_tokens WHERE user_id = ? AND created_at > DATE_SUB(NOW(), INTERVAL 1 MINUTE) LIMIT 1', [user.user_id]);
@@ -38,7 +38,7 @@ export async function completePasswordReset(pool, token, password, { hash = hash
   try {
     await connection.beginTransaction();
     // Match the request path's lock order so concurrent requests cannot deadlock.
-    const [users] = await connection.execute('SELECT u.user_id FROM users u JOIN password_reset_tokens t ON t.user_id = u.user_id WHERE t.token_hash = ? AND u.family_id IS NOT NULL FOR UPDATE', [tokenHash(token)]);
+    const [users] = await connection.execute('SELECT u.user_id FROM users u JOIN password_reset_tokens t ON t.user_id = u.user_id WHERE t.token_hash = ? AND u.group_id IS NOT NULL FOR UPDATE', [tokenHash(token)]);
     const [tokens] = await connection.execute('SELECT user_id FROM password_reset_tokens WHERE token_hash = ? AND expires_at > NOW() AND used_at IS NULL FOR UPDATE', [tokenHash(token)]);
     if (!users.length || !tokens.length) throw Object.assign(new Error('This reset link is invalid or expired. Request a new link.'), { status: 400 });
     // Only a live, locked token is allowed to consume a bounded hashing slot.

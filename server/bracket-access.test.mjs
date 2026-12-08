@@ -2,37 +2,37 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { authorizeBracket, authorizeBracketRequest } from './bracket-access.mjs';
 
-// Two families, each with an owner, a participant and a nonparticipant.
-const users = new Map([[1,{family:10,user_role:'super'}],[2,{family:10,user_role:'viewer'}],[3,{family:10,user_role:'viewer'}],[4,{family:20,user_role:'super'}],[5,{family:20,user_role:'viewer'}],[6,{family:null,user_role:'super'}]]);
-const brackets = new Map([[100,{family:10,participants:[2]}],[200,{family:20,participants:[5]}]]);
+// Two groups, each with an owner, a participant and a nonparticipant.
+const users = new Map([[1,{group:10,user_role:'super'}],[2,{group:10,user_role:'viewer'}],[3,{group:10,user_role:'viewer'}],[4,{group:20,user_role:'super'}],[5,{group:20,user_role:'viewer'}],[6,{group:null,user_role:'super'}]]);
+const brackets = new Map([[100,{group:10,participants:[2]}],[200,{group:20,participants:[5]}]]);
 function database() {
   const calls=[];
   return { calls, async execute(sql, args) {
     calls.push({sql,args});
     if (sql.startsWith('SELECT bracket_id AS bracketId FROM matchups')) return [args[0]===1000 ? [{bracketId:100}] : []];
-    assert.match(sql,/JOIN users u ON u.family_id=b.family_id/);
-    assert.match(sql,/bm.family_id=b.family_id/);
+    assert.match(sql,/JOIN users u ON u.group_id=b.group_id/);
+    assert.match(sql,/bm.group_id=b.group_id/);
     const bracket=brackets.get(args[0]),user=users.get(args[1]);
-    if (!bracket || !user || user.family!==bracket.family) return [[]];
-    return [[{bracketId:args[0],familyId:bracket.family,user_role:user.user_role,isParticipant:bracket.participants.includes(args[1])?1:0}]];
+    if (!bracket || !user || user.group!==bracket.group) return [[]];
+    return [[{bracketId:args[0],groupId:bracket.group,user_role:user.user_role,isParticipant:bracket.participants.includes(args[1])?1:0}]];
   }};
 }
-test('owners can manage only their own family; members need participation for reads',async()=>{
-  assert.equal((await authorizeBracket(database(),1,100,{manageOnly:true})).familyId,10);
-  assert.equal((await authorizeBracket(database(),4,200,{manageOnly:true})).familyId,20);
+test('owners can manage only their own group; members need participation for reads',async()=>{
+  assert.equal((await authorizeBracket(database(),1,100,{manageOnly:true})).groupId,10);
+  assert.equal((await authorizeBracket(database(),4,200,{manageOnly:true})).groupId,20);
   await authorizeBracket(database(),2,100);
   for(const [user,bracket,manageOnly] of [[1,200,false],[4,100,false],[4,100,true],[2,200,false],[5,100,false],[3,100,false],[2,100,true],[6,100,false]]) {
     await assert.rejects(authorizeBracket(database(),user,bracket,{manageOnly}),{status:404});
   }
 });
-test('all bracket read routes enforce the same family and participation checks',async()=>{
+test('all bracket read routes enforce the same group and participation checks',async()=>{
   for(const suffix of ['', '/voting','/finale-options']) {
     await authorizeBracketRequest(database(),2,'GET',`/api/brackets/100${suffix}`);
     await assert.rejects(authorizeBracketRequest(database(),4,'GET',`/api/brackets/100${suffix}`),{status:404});
     await assert.rejects(authorizeBracketRequest(database(),5,'GET',`/api/brackets/100${suffix}`),{status:404});
   }
 });
-test('finale writes and admin ballot routes require an owner in the same family',async()=>{
+test('finale writes and admin ballot routes require an owner in the same group',async()=>{
   for(const suffix of ['/finale','/finale/votes','/finale/participants','/finale/mode']) {
     await authorizeBracketRequest(database(),1,'POST',`/api/brackets/100${suffix}`);
     await assert.rejects(authorizeBracketRequest(database(),4,'POST',`/api/brackets/100${suffix}`),{status:404});

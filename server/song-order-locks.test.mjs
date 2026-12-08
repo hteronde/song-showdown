@@ -24,6 +24,6 @@ test('reset confirmation cannot bypass current matchup order protection',async()
     if(sql.startsWith('SELECT m.song_a_entry_id'))return [[{songA:1,songB:2}]];
     throw new Error('Unexpected mutation');
   }};
-  await assert.rejects(saveBracketSongs(connection,{bracketId:6,familyId:1,userId:1,input:{resetHistory:true,songs:[{bracketSongId:2,title:'B',seed:2},{bracketSongId:1,title:'A',seed:1}]}}),{status:409});
+  await assert.rejects(saveBracketSongs(connection,{bracketId:6,groupId:1,userId:1,input:{resetHistory:true,songs:[{bracketSongId:2,title:'B',seed:2},{bracketSongId:1,title:'A',seed:1}]}}),{status:409});
   assert.ok(calls.every(sql=>sql.startsWith('SELECT')));
 });

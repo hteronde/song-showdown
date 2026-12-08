@@ -847,7 +847,7 @@
 
 .participant-email-row {
   display: grid;
-  grid-template-columns: minmax(110px,1fr) minmax(0,2fr) minmax(120px,1fr) minmax(120px,1fr);
+  grid-template-columns: minmax(110px,1fr) minmax(0,2fr) minmax(120px,1fr) minmax(120px,1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 10px;
@@ -863,9 +863,29 @@
   overflow-wrap: anywhere;
 }
 
-.participant-email-row input[type=checkbox] {
-  flex: none;
-  margin: 0;
+.participant-name {
+  overflow-wrap: anywhere;
+}
+
+.available-participants {
+  margin: 12px 0;
+}
+
+.available-participants summary {
+  cursor: pointer;
+}
+
+.available-participants ul {
+  list-style: none;
+  padding: 0;
+}
+
+.available-participants li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
 }
 
 .participant-email-row input[type=email],
@@ -878,6 +898,20 @@
   border-radius: 5px;
   font: inherit;
   font-size: 13px;
+}
+
+.new-participant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  min-width: 0;
+  margin: 12px 0;
+}
+
+.new-participant label {
+  flex: 1 1 180px;
+  min-width: 0;
 }
 
 .participants-dialog .participants {
@@ -898,6 +932,20 @@
   max-width: 960px;
 }
 
+.new-participant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  min-width: 0;
+  margin: 12px 0;
+}
+
+.new-participant label {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
 .participants-dialog .participants {
   max-height: 50dvh;
 }
@@ -907,7 +955,21 @@
 }
 
 @media (max-width:420px) {
-  .participants-dialog .participants {
+  .new-participant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  min-width: 0;
+  margin: 12px 0;
+}
+
+.new-participant label {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.participants-dialog .participants {
     grid-template-columns: 1fr;
   }
 }
@@ -1073,7 +1135,7 @@
   flex-wrap: wrap;
 }
 
-.participant-email-row > label:nth-last-child(-n+2) { flex-direction: column; align-items: stretch; font-size: 12px; }
+.participant-email-row > label { flex-direction: column; align-items: stretch; font-size: 12px; }
 @media (max-width: 650px) { .participant-email-row { grid-template-columns: 1fr; } }
 
 @media (min-width: 651px) and (max-width: 900px) { .participant-email-row { grid-template-columns: 1fr 1fr; } }

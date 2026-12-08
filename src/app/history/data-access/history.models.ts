@@ -51,7 +51,7 @@ export interface BracketHistoryInfo {
   logoUrl?: string | null;
   bracketYear: number | null;
   status: string;
-  familyName: string;
+  groupName: string;
   songCount: number;
   roundCount: number;
 }

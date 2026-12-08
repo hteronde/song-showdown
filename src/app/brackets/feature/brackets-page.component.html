@@ -228,23 +228,41 @@
       <span class="stat-label">BRACKET PARTICIPANTS</span>
       <h3 id="participants-modal-title">Participants</h3>
       <div class="participant-summary"><span aria-live="polite">{{ participantEditor.ids.length }} selected</span><button class="cancel" type="button" (click)="selectAllParticipants()" [disabled]="!members.length || participantEditor.saving">{{ allParticipantsSelected ? 'Deselect all' : 'Select all' }}</button></div>
-      <div class="participants" role="group" aria-label="Participants">
-        <div class="participant-email-row" *ngFor="let member of members">
-          <label><input type="checkbox" [disabled]="participantEditor.saving" [checked]="participantEditor.ids.includes(member.userId)" (change)="toggleParticipant(member.userId,$any($event.target).checked)"> {{ member.displayName }}</label>
+      <div class="participants" role="group" aria-label="Selected participants">
+        <div class="participant-email-row" *ngFor="let member of selectedParticipants">
+          <span class="participant-name">{{ member.displayName }}</span>
           <input type="email" [id]="'participant-email-' + member.userId" [name]="'participant-email-' + member.userId" [(ngModel)]="participantEditor.emails[member.userId]" [disabled]="participantEditor.saving || !isSuper" maxlength="254" [attr.aria-label]="member.displayName + ' email'" autocomplete="off">
-          <label>Bracket role<select [name]="'bracket-role-' + member.userId" [(ngModel)]="participantEditor.roles[member.userId]" [disabled]="!isSuper || participantEditor.saving || !participantEditor.ids.includes(member.userId)" [attr.aria-label]="member.displayName + ' bracket role'"><option value="member">Member</option><option value="commissioner">Commissioner</option></select></label>
+          <label>Bracket role<select [name]="'bracket-role-' + member.userId" [(ngModel)]="participantEditor.roles[member.userId]" [disabled]="!isSuper || participantEditor.saving" [attr.aria-label]="member.displayName + ' bracket role'"><option value="member">Member</option><option value="commissioner">Commissioner</option></select></label>
           <label class="invitation-status">Invitation status
-            <select *ngIf="participantEditor.originalStatuses[member.userId]; else invitationStatusText" [name]="'invitation-status-' + member.userId" [(ngModel)]="participantEditor.invitationStatuses[member.userId]" [disabled]="participantEditor.saving || !participantEditor.ids.includes(member.userId)" [attr.aria-label]="member.displayName + ' invitation status'">
-              <option *ngIf="participantEditor.originalStatuses[member.userId] === 'pending'" value="pending" disabled>Pending</option><option value="accepted">Accepted</option><option value="declined">Declined</option>
+            <select *ngIf="isSuper; else invitationStatusText" [name]="'invitation-status-' + member.userId" [ngModel]="participantEditor.invitationStatuses[member.userId] ?? 'pending'" (ngModelChange)="participantEditor.invitationStatuses[member.userId] = $event" [disabled]="participantEditor.saving" [attr.aria-label]="member.displayName + ' invitation status'">
+              <option *ngIf="!participantEditor.originalStatuses[member.userId] || participantEditor.originalStatuses[member.userId] === 'pending'" value="pending">Pending</option><option value="accepted">Accepted</option><option value="declined">Declined</option>
             </select>
             <ng-template #invitationStatusText><span>{{ participantEditor.originalStatuses[member.userId] ? (participantEditor.originalStatuses[member.userId] | titlecase) : 'Not invited yet' }}</span></ng-template>
           </label>
+          <button class="cancel" type="button" [disabled]="participantEditor.saving" [attr.aria-label]="'Remove ' + member.displayName + ' from bracket'" (click)="toggleParticipant(member.userId, false)">Remove</button>
         </div>
       </div>
-      <p class="hint" *ngIf="!members.length">No family members are available.</p>
+      <p class="hint" *ngIf="!selectedParticipants.length">No participants selected.</p>
+      <details *ngIf="availableParticipants.length" class="available-participants">
+        <summary>Add existing users</summary>
+        <ul>
+          <li *ngFor="let member of availableParticipants">
+            <span>{{ member.displayName }}</span>
+            <button class="cancel" type="button" [disabled]="participantEditor.saving" [attr.aria-label]="'Add ' + member.displayName + ' to bracket'" (click)="toggleParticipant(member.userId, true)">Add</button>
+          </li>
+        </ul>
+      </details>
+      <button class="cancel" type="button" *ngIf="!newParticipant" [disabled]="participantEditor.saving" (click)="newParticipant = {displayName: '', email: ''}">Add new participant</button>
+      <fieldset *ngIf="newParticipant as participant" class="new-participant" [disabled]="participantEditor.saving">
+        <legend>New participant</legend>
+        <label>Name<input type="text" name="newParticipantName" [(ngModel)]="participant.displayName" maxlength="120" autocomplete="off"></label>
+        <label>Email<input type="email" name="newParticipantEmail" [(ngModel)]="participant.email" maxlength="254" autocomplete="off"></label>
+        <button class="add-song" type="button" (click)="saveParticipants()">{{ participantEditor.saving ? 'Adding…' : 'Add participant' }}</button>
+        <button class="cancel" type="button" (click)="newParticipant = null">Cancel adding</button>
+      </fieldset>
       <p class="field-error" *ngIf="participantEditor.error" role="alert">{{ participantEditor.error }}</p>
-      <p class="hint">Save Changes saves participant selections immediately. Keep at least one selected participant with the Commissioner role. Super users can also update emails and assign bracket roles. Commissioners can edit this bracket after accepting their invitation. Super users and this bracket’s commissioners can change existing invitations to Accepted or Declined. Accepted restores access; Declined removes access while preserving recorded votes. Voting still follows the scheduled start time.</p>
-      <div class="song-modal-actions"><button class="add-song" type="button" [disabled]="participantEditor.saving" (click)="saveParticipants()">{{ participantEditor.saving ? 'SAVING…' : 'SAVE CHANGES' }}</button><button class="cancel" type="button" [disabled]="participantEditor.saving" (click)="closeParticipantsModal()">Cancel</button></div>
+      <p class="hint">Save Changes saves participant selections immediately. Keep at least one selected participant with the Commissioner role. Add participant adds the person as a Member and saves any other changes in this dialog. Super users can update emails, assign bracket roles, and set any selected participant’s invitation to Accepted or Declined. Remove takes the participant off this bracket when you save. Accepted restores access; Declined removes access while preserving recorded votes. Voting still follows the scheduled start time.</p>
+      <div class="song-modal-actions"><button *ngIf="!newParticipant" class="add-song" type="button" [disabled]="participantEditor.saving" (click)="saveParticipants()">{{ participantEditor.saving ? 'SAVING…' : 'SAVE CHANGES' }}</button><button class="cancel" type="button" [disabled]="participantEditor.saving" (click)="closeParticipantsModal()">Cancel</button></div>
     </dialog>
     <dialog #songDialog class="song-dialog" aria-labelledby="song-dialog-title" (close)="onSongModalClosed()" (cancel)="songSaving && $event.preventDefault()">
       <span class="stat-label">{{ editingSongIndex === null ? 'NEW SONG' : 'EDIT SONG' }}</span>

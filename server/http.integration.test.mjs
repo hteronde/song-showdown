@@ -36,24 +36,24 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
     }
     const password='Integration password 123';
     const passwordHash=await hashPassword(password);
-    const families=[];
+    const groups=[];
     for(let i=0;i<2;i++) {
-      const [family]=await db.pool.execute('INSERT INTO families (name) VALUES (?)',[`Integration family ${i}`]);
-      const familyId=Number(family.insertId),users=[];
+      const [group]=await db.pool.execute('INSERT INTO user_groups (name) VALUES (?)',[`Integration group ${i}`]);
+      const groupId=Number(group.insertId),users=[];
       for(const user_role of ['super','viewer']) {
         const email=`${user_role}-${i}@integration.example`;
-        const [user]=await db.pool.execute('INSERT INTO users (family_id,email,display_name,user_role,password_hash) VALUES (?,?,?,?,?)',[familyId,email,`${user_role} ${i}`,user_role,passwordHash]);
+        const [user]=await db.pool.execute('INSERT INTO users (group_id,email,display_name,user_role,password_hash) VALUES (?,?,?,?,?)',[groupId,email,`${user_role} ${i}`,user_role,passwordHash]);
         const login=await http('/api/auth/login',{method:'POST',body:{username:email,password}});
         assert.equal(login.status,200);assert.ok(login.cookie);assert.match(login.headers.get('set-cookie'),/HttpOnly/);
         users.push({id:Number(user.insertId),email,cookie:login.cookie});
       }
-      families.push({id:familyId,owner:users[0],member:users[1]});
+      groups.push({id:groupId,owner:users[0],member:users[1]});
     }
     let sequence=0;
-    async function bracket(family,{complete=false,anonymous=false,finale=false}={}) {
-      const [created]=await db.pool.execute("INSERT INTO brackets (family_id,created_by_user_id,title,artist,status,start_at,completed_at,anonymous,session_duration_minutes,tiebreaker_option,finale_at,finale_start_round) VALUES (?,?,?,?,?,DATE_SUB(NOW(),INTERVAL 1 HOUR),?,?,NULL,'random',?,?)",[family.id,family.owner.id,`Test bracket ${++sequence}`,'Test artist',complete?'complete':'active',complete?new Date():null,anonymous,finale?new Date():null,finale?1:null]);
+    async function bracket(group,{complete=false,anonymous=false,finale=false}={}) {
+      const [created]=await db.pool.execute("INSERT INTO brackets (group_id,created_by_user_id,title,artist,status,start_at,completed_at,anonymous,session_duration_minutes,tiebreaker_option,finale_at,finale_start_round) VALUES (?,?,?,?,?,DATE_SUB(NOW(),INTERVAL 1 HOUR),?,?,NULL,'random',?,?)",[group.id,group.owner.id,`Test bracket ${++sequence}`,'Test artist',complete?'complete':'active',complete?new Date():null,anonymous,finale?new Date():null,finale?1:null]);
       const id=Number(created.insertId),entries=[],weeks=[],matches=[];
-      for(const user of [family.owner,family.member])await db.pool.execute('INSERT INTO bracket_members (bracket_id,family_id,user_id,bracket_role) VALUES (?,?,?,?)',[id,family.id,user.id,user.id===family.owner.id?'commissioner':'member']);
+      for(const user of [group.owner,group.member])await db.pool.execute('INSERT INTO bracket_members (bracket_id,group_id,user_id,bracket_role) VALUES (?,?,?,?)',[id,group.id,user.id,user.id===group.owner.id?'commissioner':'member']);
       for(let i=0;i<4;i++) {
         const [song]=await db.pool.execute('INSERT INTO songs (artist,title) VALUES (?,?)',['Test artist',`Song ${sequence}-${i}`]);
         const [entry]=await db.pool.execute('INSERT INTO bracket_songs (bracket_id,position,region_number,song_id,seed_number) VALUES (?,?,1,?,?)',[id,i+1,song.insertId,i+1]);entries.push(Number(entry.insertId));
@@ -67,10 +67,10 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       }
       await db.pool.execute("UPDATE matchups SET next_matchup_id=?,next_slot='A' WHERE matchup_id=?",[matches[2],matches[0]]);
       await db.pool.execute("UPDATE matchups SET next_matchup_id=?,next_slot='B' WHERE matchup_id=?",[matches[2],matches[1]]);
-      if(finale)await db.pool.execute("INSERT INTO bracket_finale_sessions (bracket_id,started_by_user_id,start_round_number,status) VALUES (?,?,1,'active')",[id,family.owner.id]);
+      if(finale)await db.pool.execute("INSERT INTO bracket_finale_sessions (bracket_id,started_by_user_id,start_round_number,status) VALUES (?,?,1,'active')",[id,group.owner.id]);
       return {id,entries,weeks,matches};
     }
-    const a=families[0],b=families[1];
+    const a=groups[0],b=groups[1];
     const vote=(br,user,index=0,entry=br.entries[index*2])=>http(`/api/matchups/${br.matches[index]}/votes`,{cookie:user.cookie,method:'POST',body:{userId:user.id,selectedEntryId:entry,comment:'Test vote'}});
 
     await t.test('sidebar history requires accepted participation in a completed bracket',async()=>{
@@ -218,34 +218,34 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
     });
 
     await t.test('custom bracket email is scoped to managers and accepted participants',async()=>{
-      const family=families[0], other=families[1], br=await bracket(family);
+      const group=groups[0], other=groups[1], br=await bracket(group);
       const path=`/api/admin/brackets/${br.id}/email`;
       const body={subject:'Bracket news',body:'Hello\nEveryone',requestId:'12345678-1234-1234-1234-123456789abc'};
-      assert.notEqual((await http(path,{method:'POST',cookie:family.member.cookie,body})).status,200);
+      assert.notEqual((await http(path,{method:'POST',cookie:group.member.cookie,body})).status,200);
       assert.notEqual((await http(path,{method:'POST',cookie:other.owner.cookie,body})).status,200);
       assert.equal(customEmails.length,0);
-      await db.pool.execute('UPDATE bracket_members SET non_finale_participant=FALSE,finale_participant=FALSE WHERE bracket_id=? AND user_id=?',[br.id,family.owner.id]);
-      const allRoles=await http(path,{method:'POST',cookie:family.owner.cookie,body});
+      await db.pool.execute('UPDATE bracket_members SET non_finale_participant=FALSE,finale_participant=FALSE WHERE bracket_id=? AND user_id=?',[br.id,group.owner.id]);
+      const allRoles=await http(path,{method:'POST',cookie:group.owner.cookie,body});
       assert.equal(allRoles.status,200);assert.deepEqual(allRoles.body,{sent:2,failed:0});
-      assert.deepEqual(customEmails.map(message=>message.to).sort(),[family.owner.email,family.member.email].sort());
+      assert.deepEqual(customEmails.map(message=>message.to).sort(),[group.owner.email,group.member.email].sort());
       customEmails.length=0;
-      const selected=await http(path,{method:'POST',cookie:family.owner.cookie,body:{...body,recipientIds:[family.member.id]}});
+      const selected=await http(path,{method:'POST',cookie:group.owner.cookie,body:{...body,recipientIds:[group.member.id]}});
       assert.equal(selected.status,200);assert.equal(selected.body.sent,1);
-      assert.deepEqual(customEmails.map(message=>message.to),[family.member.email]);
-      assert.equal((await http(path,{method:'POST',cookie:family.owner.cookie,body:{...body,recipientIds:[]}})).status,400);
-      assert.equal((await http(path,{method:'POST',cookie:family.owner.cookie,body:{...body,recipientIds:[other.member.id]}})).status,409);
+      assert.deepEqual(customEmails.map(message=>message.to),[group.member.email]);
+      assert.equal((await http(path,{method:'POST',cookie:group.owner.cookie,body:{...body,recipientIds:[]}})).status,400);
+      assert.equal((await http(path,{method:'POST',cookie:group.owner.cookie,body:{...body,recipientIds:[other.member.id]}})).status,409);
       assert.equal(customEmails.length,1);
       customEmails.length=0;
-      await db.pool.execute("UPDATE bracket_members SET invitation_status='declined' WHERE bracket_id=? AND user_id=?",[br.id,family.member.id]);
-      assert.equal((await http(path,{method:'POST',cookie:family.owner.cookie,body:{...body,recipientIds:[family.member.id]}})).status,409);
-      const sent=await http(path,{method:'POST',cookie:family.owner.cookie,body});
+      await db.pool.execute("UPDATE bracket_members SET invitation_status='declined' WHERE bracket_id=? AND user_id=?",[br.id,group.member.id]);
+      assert.equal((await http(path,{method:'POST',cookie:group.owner.cookie,body:{...body,recipientIds:[group.member.id]}})).status,409);
+      const sent=await http(path,{method:'POST',cookie:group.owner.cookie,body});
       assert.equal(sent.status,200);assert.deepEqual(sent.body,{sent:1,failed:0});
-      assert.equal(customEmails[0].to,family.owner.email);
-      await db.pool.execute("UPDATE bracket_members SET invitation_status='accepted',bracket_role='commissioner' WHERE bracket_id=? AND user_id=?",[br.id,family.member.id]);
-      const commissioner=await http(path,{method:'POST',cookie:family.member.cookie,body});
+      assert.equal(customEmails[0].to,group.owner.email);
+      await db.pool.execute("UPDATE bracket_members SET invitation_status='accepted',bracket_role='commissioner' WHERE bracket_id=? AND user_id=?",[br.id,group.member.id]);
+      const commissioner=await http(path,{method:'POST',cookie:group.member.cookie,body});
       assert.equal(commissioner.status,200);assert.equal(commissioner.body.sent,2);
-      assert.deepEqual(customEmails.slice(-2).map(message=>message.to).sort(),[family.owner.email,family.member.email].sort());
-      assert.equal((await http(path,{method:'POST',cookie:family.owner.cookie,body:{...body,subject:''}})).status,400);
+      assert.deepEqual(customEmails.slice(-2).map(message=>message.to).sort(),[group.owner.email,group.member.email].sort());
+      assert.equal((await http(path,{method:'POST',cookie:group.owner.cookie,body:{...body,subject:''}})).status,400);
       await db.pool.execute("UPDATE bracket_members SET bracket_role='member' WHERE bracket_id=?",[br.id]);
     });
     await t.test('commissioner permissions are scoped, accepted, and revocable; roles remain super-managed',async()=>{
@@ -265,7 +265,7 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       const list=await http('/api/admin/brackets',{cookie:a.member.cookie});
       assert.deepEqual(list.body.brackets.map(row=>row.bracketId),[br.id]);
       for(const id of [other.id,foreign.id])assert.equal((await http(`/api/admin/brackets/${id}`,{cookie:a.member.cookie})).status,404);
-      assert.equal((await http('/api/family-members',{cookie:a.member.cookie})).status,403);
+      assert.equal((await http('/api/users',{cookie:a.member.cookie})).status,403);
       assert.equal((await http('/api/admin/brackets',{cookie:a.member.cookie,method:'POST',body:{}})).status,403);
       assert.equal((await http(`${path}/participants`,{cookie:a.member.cookie,method:'PUT',body:{participantIds:members,participantRoles:{[a.owner.id]:'member'}}})).status,403);
       assert.equal((await assign('super')).status,400);
@@ -525,7 +525,7 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
     });
     await t.test('HTTP setup rejects email-only claims, expired tokens and token replay; logout revokes its session',async()=>{
       const email='initial@integration.example';
-      const [created]=await db.pool.execute("INSERT INTO users (family_id,email,display_name,user_role) VALUES (?,?,?,'viewer')",[a.id,email,'Initial user']);
+      const [created]=await db.pool.execute("INSERT INTO users (group_id,email,display_name,user_role) VALUES (?,?,?,'viewer')",[a.id,email,'Initial user']);
       assert.equal((await http('/api/auth/setup-password',{method:'POST',body:{username:email,password}})).status,400);
       const token=randomBytes(32).toString('base64url'),hash=createHash('sha256').update(token).digest('hex');
       await db.pool.execute('INSERT INTO password_reset_tokens (token_hash,user_id,expires_at) VALUES (?,?,DATE_SUB(NOW(),INTERVAL 1 MINUTE))',[hash,created.insertId]);
@@ -538,9 +538,9 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       assert.equal((await http('/api/auth/logout',{cookie:login.cookie,method:'POST',body:{}})).status,200);
       assert.equal((await http('/api/auth/session',{cookie:login.cookie})).body.authenticated,false);
     });
-    await t.test('MySQL constraints reject foreign-family membership and a song outside the matchup',async()=>{
+    await t.test('MySQL constraints reject foreign-usership and a song outside the matchup',async()=>{
       const br=await bracket(a);
-      await assert.rejects(db.pool.execute('INSERT INTO bracket_members (bracket_id,family_id,user_id) VALUES (?,?,?)',[br.id,a.id,b.member.id]),{code:'ER_NO_REFERENCED_ROW_2'});
+      await assert.rejects(db.pool.execute('INSERT INTO bracket_members (bracket_id,group_id,user_id) VALUES (?,?,?)',[br.id,a.id,b.member.id]),{code:'ER_NO_REFERENCED_ROW_2'});
       await assert.rejects(db.pool.execute('INSERT INTO votes (bracket_id,matchup_id,user_id,selected_entry_id,submitted_at) VALUES (?,?,?,?,NOW())',[br.id,br.matches[0],a.member.id,br.entries[2]]),error=>error.sqlState==='45000');
       await assert.rejects(db.pool.execute('UPDATE matchups SET winner_entry_id=? WHERE matchup_id=?',[br.entries[2],br.matches[0]]),{code:'ER_CHECK_CONSTRAINT_VIOLATED'});
     });
@@ -646,8 +646,8 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       const body={weekId:plan.weekId,revision:plan.revision,nextStartsNow:true,sessions:plan.sessions.map(({weekId,opensAt,closesAt})=>({weekId,opensAt,closesAt}))};
       assert.equal((await http(path,{cookie:a.member.cookie,method:'POST',body})).status,404);
       await db.pool.execute("UPDATE brackets SET tiebreaker_option='admin_pick' WHERE bracket_id=?",[br.id]);
-      const [extra]=await db.pool.execute("INSERT INTO users (family_id,email,display_name,user_role) VALUES (?,?,'Extra voter','viewer')",[a.id,'advance-tie-voter@integration.example']);
-      await db.pool.execute('INSERT INTO bracket_members (bracket_id,family_id,user_id) VALUES (?,?,?)',[br.id,a.id,extra.insertId]);
+      const [extra]=await db.pool.execute("INSERT INTO users (group_id,email,display_name,user_role) VALUES (?,?,'Extra voter','viewer')",[a.id,'advance-tie-voter@integration.example']);
+      await db.pool.execute('INSERT INTO bracket_members (bracket_id,group_id,user_id) VALUES (?,?,?)',[br.id,a.id,extra.insertId]);
       await db.pool.execute('INSERT INTO votes (bracket_id,matchup_id,user_id,selected_entry_id,submitted_at) VALUES (?,?,?,?,NOW()),(?,?,?,?,NOW())',
         [br.id,br.matches[0],a.member.id,br.entries[0],br.id,br.matches[0],extra.insertId,br.entries[1]]);
       const before=(await db.pool.execute('SELECT * FROM bracket_weeks WHERE bracket_id=? ORDER BY week_number',[br.id]))[0];
@@ -741,11 +741,13 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       assert.equal(member.bracket_role,'member');assert.equal(member.invitation_delivery,'sent');assert.ok(member.invitation_sent_at);assert.ok(member.invitation_responded_at);
       let emails=0;assert.deepEqual(await sendBracketInvitations(db.pool,br.id,{deliver:async()=>emails++}),{sent:0,failed:0});assert.equal(emails,0);
       const email='commissioner-status@integration.example';
-      const [actor]=await db.pool.execute("INSERT INTO users (family_id,email,display_name,user_role,password_hash) VALUES (?,?,'Commissioner','viewer',?)",[a.id,email,passwordHash]);
-      await db.pool.execute("INSERT INTO bracket_members (bracket_id,family_id,user_id,bracket_role,invitation_status) VALUES (?,?,?,'commissioner','accepted')",[br.id,a.id,actor.insertId]);
+      const [actor]=await db.pool.execute("INSERT INTO users (group_id,email,display_name,user_role,password_hash) VALUES (?,?,'Commissioner','viewer',?)",[a.id,email,passwordHash]);
+      await db.pool.execute("INSERT INTO bracket_members (bracket_id,group_id,user_id,bracket_role,invitation_status) VALUES (?,?,?,'commissioner','accepted')",[br.id,a.id,actor.insertId]);
       const login=await http('/api/auth/login',{method:'POST',body:{username:email,password}});assert.equal(login.status,200);
       const commissionerBody={participantIds:[a.owner.id,a.member.id,Number(actor.insertId)],invitationChanges:[{userId:a.member.id,previousStatus:'accepted',status:'declined'}]};
-      assert.equal((await http(path,{cookie:login.cookie,method:'PUT',body:commissionerBody})).status,200);
+      assert.equal((await http(path,{cookie:login.cookie,method:'PUT',body:commissionerBody})).status,403);
+      assert.equal((await http(`/api/brackets/${br.id}/invitation`,{cookie:a.member.cookie})).body.invitationStatus,'accepted');
+      assert.equal((await http(path,{cookie:a.owner.cookie,method:'PUT',body:commissionerBody})).status,200);
       const commissionerView=await http(`/api/brackets/${br.id}/voting`,{cookie:login.cookie});
       assert.equal(commissionerView.status,200);
       assert.equal(commissionerView.body.isUpcoming,true);
@@ -755,9 +757,9 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       assert.ok(commissionerView.body.invitationStatuses.every(row=>!Object.hasOwn(row,'email')));
       assert.equal((await http(`/api/brackets/${br.id}/voting`,{cookie:a.member.cookie})).status,404);
       assert.equal((await http('/api/my/brackets',{cookie:a.member.cookie})).body.brackets.find(row=>row.bracketId===br.id)?.navigationStatus,'upcoming');
-      assert.equal((await http(path,{cookie:login.cookie,method:'PUT',body:{...commissionerBody,invitationChanges:body.invitationChanges}})).status,200);
+      assert.equal((await http(path,{cookie:a.owner.cookie,method:'PUT',body:{...commissionerBody,invitationChanges:body.invitationChanges}})).status,200);
       assert.equal((await http(`/api/brackets/${br.id}/invitation`,{cookie:a.member.cookie})).body.invitationStatus,'accepted');
-      assert.equal((await http(path,{cookie:login.cookie,method:'PUT',body:{...commissionerBody,invitationChanges:[{userId:a.member.id,previousStatus:'accepted',status:'invalid'}]}})).status,400);
+      assert.equal((await http(path,{cookie:a.owner.cookie,method:'PUT',body:{...commissionerBody,invitationChanges:[{userId:a.member.id,previousStatus:'accepted',status:'invalid'}]}})).status,400);
       // Stale edits must not override a fresh invitation or accept someone just added.
       await db.pool.execute("UPDATE bracket_members SET invitation_status='pending' WHERE bracket_id=? AND user_id=?",[br.id,a.member.id]);
       const pendingView=await http(`/api/brackets/${br.id}/voting`,{cookie:login.cookie});
@@ -766,6 +768,46 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       await db.pool.execute('DELETE FROM bracket_members WHERE bracket_id=? AND user_id=?',[br.id,a.member.id]);
       assert.equal((await http(path,{cookie:a.owner.cookie,method:'PUT',body})).status,409);
       const [[missing]]=await db.pool.execute('SELECT COUNT(*) AS total FROM bracket_members WHERE bracket_id=? AND user_id=?',[br.id,a.member.id]);assert.equal(Number(missing.total),0);
+    });
+
+    await t.test('an accepted commissioner can add a viewer from the participant editor',async()=>{
+      const br=await bracket(a);
+      const path=`/api/admin/brackets/${br.id}/participants`;
+      await db.pool.execute("UPDATE bracket_members SET bracket_role='commissioner' WHERE bracket_id=? AND user_id=?",[br.id,a.member.id]);
+      const newParticipant={displayName:'Modal participant',email:'modal-participant@integration.example'};
+      const body={participantIds:[a.owner.id,a.member.id],newParticipant};
+      assert.equal((await http(path,{cookie:b.owner.cookie,method:'PUT',body})).status,404);
+      const added=await http(path,{cookie:a.member.cookie,method:'PUT',body});
+      assert.equal(added.status,200,JSON.stringify(added.body));
+      const {userId}=added.body.addedParticipant;
+      assert.deepEqual(added.body.addedParticipant,{userId,...newParticipant});
+      assert.ok(added.body.participantIds.includes(userId));
+      const [[row]]=await db.pool.execute(`SELECT u.user_role,m.bracket_role,m.invitation_status
+        FROM users u JOIN bracket_members m ON m.user_id=u.user_id AND m.group_id=u.group_id
+        WHERE m.bracket_id=? AND u.user_id=?`,[br.id,userId]);
+      assert.deepEqual(row,{user_role:'viewer',bracket_role:'member',invitation_status:'pending'});
+      const duplicate=await http(path,{cookie:a.member.cookie,method:'PUT',body});
+      assert.equal(duplicate.status,409);
+      const [[retained]]=await db.pool.execute('SELECT user_id FROM bracket_members WHERE bracket_id=? AND user_id=?',[br.id,userId]);
+      assert.equal(retained.user_id,userId);
+    });
+
+    await t.test('a super can set an invitation when selecting a user and later remove them from the bracket',async()=>{
+      const br=await bracket(a);
+      const [created]=await db.pool.execute("INSERT INTO users (group_id,email,display_name,user_role) VALUES (?,?,?,'viewer')",
+        [a.id,'selected-participant@integration.example','Selected participant']);
+      const userId=Number(created.insertId);
+      const path=`/api/admin/brackets/${br.id}/participants`;
+      const body={participantIds:[a.owner.id,a.member.id,userId],invitationChanges:[{userId,previousStatus:null,status:'accepted'}]};
+      assert.equal((await http(path,{cookie:a.owner.cookie,method:'PUT',body})).status,200);
+      const [[invited]]=await db.pool.execute('SELECT invitation_status FROM bracket_members WHERE bracket_id=? AND user_id=?',[br.id,userId]);
+      assert.equal(invited.invitation_status,'accepted');
+      assert.equal((await http(path,{cookie:a.owner.cookie,method:'PUT',body})).status,409);
+      const removed=await http(path,{cookie:a.owner.cookie,method:'PUT',body:{participantIds:[a.owner.id,a.member.id]}});
+      assert.equal(removed.status,200);
+      assert.ok(!removed.body.participantIds.includes(userId));
+      const [[account]]=await db.pool.execute('SELECT group_id FROM users WHERE user_id=?',[userId]);
+      assert.equal(account.group_id,a.id);
     });
 
     await t.test('status emails follow committed changes only and mail failure leaves the status saved',async()=>{

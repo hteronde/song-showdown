@@ -20,7 +20,7 @@ export function validateBracketSongs(songs) {
   return assignSongSeeds(songs);
 }
 
-export async function saveBracketSongs(connection, { bracketId, familyId, userId, input }) {
+export async function saveBracketSongs(connection, { bracketId, groupId, userId, input }) {
   let seeds;
   if (!Array.isArray(input.songs)) throw new Error('Provide a list of songs.');
   if (input.metadataOnly && !bracketId) throw new Error('Save the bracket before editing song details.');
@@ -28,12 +28,12 @@ export async function saveBracketSongs(connection, { bracketId, familyId, userId
   validateBracketSongs(input.songs.map(song=>({...song,seed:null})));
   let bracket;
   if (bracketId) {
-    const [rows] = await connection.execute('SELECT * FROM brackets WHERE bracket_id=? AND family_id=? FOR UPDATE',[bracketId,familyId]);
+    const [rows] = await connection.execute('SELECT * FROM brackets WHERE bracket_id=? AND group_id=? FOR UPDATE',[bracketId,groupId]);
     if (!rows.length) throw Object.assign(new Error('Bracket not found.'),{status:404});
     bracket = rows[0];
   } else {
     if (!String(input.artist||'').trim() || String(input.title??'').trim().length>160 || String(input.artist??'').trim().length>160) throw new Error('Enter a Theme before saving songs. Title and Theme can each be up to 160 characters.');
-    const [created] = await connection.execute("INSERT INTO brackets (family_id,created_by_user_id,title,artist,status) VALUES (?,?,?,?,'draft')",[familyId,userId,String(input.title??'').trim(),String(input.artist).trim()]);
+    const [created] = await connection.execute("INSERT INTO brackets (group_id,created_by_user_id,title,artist,status) VALUES (?,?,?,?,'draft')",[groupId,userId,String(input.title??'').trim(),String(input.artist).trim()]);
     bracketId = created.insertId;
     bracket = { artist: input.artist.trim(), start_at: null };
   }

@@ -4,10 +4,10 @@ export class ParticipantEditor {
   ids: number[] = [];
   originalStatuses: Record<number,'pending'|'accepted'|'declined'> = {};
   invitationStatuses: Record<number,'pending'|'accepted'|'declined'> = {};
-  get invitationChanges(): {userId:number;previousStatus:'pending'|'accepted'|'declined';status:'accepted'|'declined'}[] {
+  get invitationChanges(): {userId:number;previousStatus:'pending'|'accepted'|'declined'|null;status:'accepted'|'declined'}[] {
     return this.ids.flatMap(userId=>{
-      const previousStatus=this.originalStatuses[userId],status=this.invitationStatuses[userId];
-      return previousStatus && previousStatus!==status && (status==='accepted'||status==='declined') ? [{userId,previousStatus,status}] : [];
+      const previousStatus=this.originalStatuses[userId] ?? null,status=this.invitationStatuses[userId];
+      return previousStatus!==status && (status==='accepted'||status==='declined') ? [{userId,previousStatus,status}] : [];
     });
   }
   roles: Record<number,'member'|'commissioner'> = {};

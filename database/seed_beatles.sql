@@ -1,4 +1,4 @@
--- Add the 64 tracks from the completed family bracket to the song catalog.
+-- Add the 64 tracks from the completed group bracket to the song catalog.
 -- `year` is the year of the Beatles' first official release of the recording.
 -- Safe to run again: existing Beatles titles have their year and category
 -- refreshed, and missing titles are inserted. Album remains NULL until entered;

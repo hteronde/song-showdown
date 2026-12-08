@@ -41,7 +41,7 @@ test('playlist saves keep unchanged links, remove omitted links, and write each 
  assert.deepEqual(writes,[]);
 });
 
-test('direct playlist saves enforce bracket family ownership before writes',async()=>{
+test('direct playlist saves enforce bracket group ownership before writes',async()=>{
  const calls=[];const c={async execute(sql,args){calls.push({sql,args});return [[]];}};
  await assert.rejects(updateBracketSessionPlaylists(c,5,7,[]),{status:404});
  assert.equal(calls.length,1);assert.deepEqual(calls[0].args,[5,7]);

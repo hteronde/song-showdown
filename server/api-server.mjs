@@ -88,7 +88,7 @@ async function findAuthenticatedUser(request) {
   const token = cookieValue(request, sessionCookie);
   if (!token) return null;
   const [rows] = await pool.execute(
-    `SELECT u.user_id AS userId, u.display_name AS displayName, u.email, u.user_role, EXISTS (SELECT 1 FROM bracket_members cm WHERE cm.user_id=u.user_id AND cm.family_id=u.family_id AND cm.bracket_role='commissioner' AND cm.invitation_status='accepted') AS canManageBrackets
+    `SELECT u.user_id AS userId, u.display_name AS displayName, u.email, u.user_role, EXISTS (SELECT 1 FROM bracket_members cm WHERE cm.user_id=u.user_id AND cm.group_id=u.group_id AND cm.bracket_role='commissioner' AND cm.invitation_status='accepted') AS canManageBrackets
      FROM auth_sessions s JOIN users u ON u.user_id = s.user_id
      WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > NOW()`,
     [hashSessionToken(token)]
@@ -163,6 +163,11 @@ const server = createServer(async (request, response) => {
   }
 
   const url = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);
+  // Keep existing links and clients working after the terminology change.
+  url.pathname = url.pathname.replace(/^\/api\/family-members(?=\/|$)/, '/api/users');
+  if (url.searchParams.has('familyId') && !url.searchParams.has('groupId')) {
+    url.searchParams.set('groupId',url.searchParams.get('familyId'));
+  }
   if (hosting.staticDirectory && url.pathname !== '/api' && !url.pathname.startsWith('/api/')) {
     try { await serveStaticSite(request, response, url.pathname, hosting.staticDirectory); }
     catch (error) {
@@ -219,8 +224,8 @@ const server = createServer(async (request, response) => {
         const username = typeof input.username === 'string' ? input.username.trim() : '';
         const password = typeof input.password === 'string' ? input.password : '';
         const [rows] = await pool.execute(
-          `SELECT user_id AS userId, display_name AS displayName, email, \`user_role\` AS user_role, password_hash AS passwordHash, EXISTS (SELECT 1 FROM bracket_members cm WHERE cm.user_id=u.user_id AND cm.family_id=u.family_id AND cm.bracket_role='commissioner' AND cm.invitation_status='accepted') AS canManageBrackets
-           FROM users u WHERE family_id IS NOT NULL AND LOWER(email) = LOWER(?) LIMIT 1`,
+          `SELECT user_id AS userId, display_name AS displayName, email, \`user_role\` AS user_role, password_hash AS passwordHash, EXISTS (SELECT 1 FROM bracket_members cm WHERE cm.user_id=u.user_id AND cm.group_id=u.group_id AND cm.bracket_role='commissioner' AND cm.invitation_status='accepted') AS canManageBrackets
+           FROM users u WHERE group_id IS NOT NULL AND LOWER(email) = LOWER(?) LIMIT 1`,
           [username]
         );
         const user = rows[0];
@@ -268,7 +273,7 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (!authenticatedUser) { send(401, { error: 'Please log in to continue.' }); return; }
-    const adminOnlyPaths = ['/api/family-members', '/api/songs', '/api/playlists', '/api/playlist-options'];
+    const adminOnlyPaths = ['/api/users', '/api/songs', '/api/playlists', '/api/playlist-options'];
     if (adminOnlyPaths.some(path => url.pathname === path || url.pathname.startsWith(`${path}/`))
       && authenticatedUser.user_role !== 'super') {
       send(403, { error: 'Only an admin can access the Manage section.' });
@@ -281,7 +286,7 @@ const server = createServer(async (request, response) => {
     const list = request.method === 'GET' && url.pathname === '/api/admin/brackets';
     const roster = request.method === 'GET' && url.pathname === '/api/admin/brackets/participants' && url.searchParams.has('bracketId');
     if ((!scoped && !list && !roster) || request.method === 'DELETE' && /^\/api\/admin\/brackets\/\d+$/.test(url.pathname) || /\/duplicate$/.test(url.pathname)) {
-      send(403,{error:'Only a super user can create, duplicate, or delete brackets and manage family accounts.'}); return;
+      send(403,{error:'Only a super user can create, duplicate, or delete brackets and manage group accounts.'}); return;
     }
   }
 
@@ -354,24 +359,24 @@ const server = createServer(async (request, response) => {
     }
     return;
   }
-  if(/^\/api\/(?:family-members|songs|playlists)(?:\/\d+)?$/.test(url.pathname)||url.pathname==='/api/playlist-options') {
+  if(/^\/api\/(?:users|songs|playlists)(?:\/\d+)?$/.test(url.pathname)||url.pathname==='/api/playlist-options') {
     let connection;
     try{
-      const [[owner]]=await pool.execute('SELECT family_id FROM users WHERE user_id=?',[authenticatedUser.userId]);
-      if(!owner?.family_id){send(403,{error:'Your account is not connected to a family.'});return;}
-      const requestedFamily=url.searchParams.get('familyId');if(requestedFamily&&Number(requestedFamily)!==Number(owner.family_id)){send(403,{error:'This family is not available to your account.'});return;}
+      const [[owner]]=await pool.execute('SELECT group_id FROM users WHERE user_id=?',[authenticatedUser.userId]);
+      if(!owner?.group_id){send(403,{error:'Your account is not connected to a group.'});return;}
+      const requestedGroup=url.searchParams.get('groupId');if(requestedGroup&&Number(requestedGroup)!==Number(owner.group_id)){send(403,{error:'This group is not available to your account.'});return;}
       const input=['POST','PUT'].includes(request.method)?await readJson(request):{};
       connection=await pool.getConnection();await connection.beginTransaction();
-      if(url.pathname.startsWith('/api/family-members') && request.method!=='GET')await connection.execute('SELECT family_id FROM families WHERE family_id=? FOR UPDATE',[owner.family_id]);
-      const result=await adminPageRequest(connection,{path:url.pathname,method:request.method,input,familyId:Number(owner.family_id),userId:authenticatedUser.userId});await connection.commit();send(request.method==='POST'?201:200,result);
+      if(url.pathname.startsWith('/api/users') && request.method!=='GET')await connection.execute('SELECT group_id FROM user_groups WHERE group_id=? FOR UPDATE',[owner.group_id]);
+      const result=await adminPageRequest(connection,{path:url.pathname,method:request.method,input,groupId:Number(owner.group_id),userId:authenticatedUser.userId});await connection.commit();send(request.method==='POST'?201:200,result);
     }catch(error){if(connection)await connection.rollback();send(error.status||400,{error:error.code==='ER_DUP_ENTRY'?'That record already exists.':error.message});}
     finally{connection?.release();}return;
   }
 
   if (url.pathname.startsWith('/api/admin/brackets')) {
     try {
-      const familyId = Number((await pool.execute('SELECT family_id FROM users WHERE user_id = ?', [authenticatedUser.userId]))[0][0]?.family_id);
-      if (!familyId) { send(400, { error: 'Your account is not connected to a family.' }); return; }
+      const groupId = Number((await pool.execute('SELECT group_id FROM users WHERE user_id = ?', [authenticatedUser.userId]))[0][0]?.group_id);
+      if (!groupId) { send(400, { error: 'Your account is not connected to a group.' }); return; }
       const visibilityRoute = url.pathname.match(/^\/api\/admin\/brackets\/(\d+)\/first-round-visibility$/);
       if (visibilityRoute && request.method === 'PUT') {
         const { showFullFirstRound } = await readJson(request);
@@ -379,8 +384,8 @@ const server = createServer(async (request, response) => {
           send(400, { error: 'Choose whether to show the full first round.' });
           return;
         }
-        await pool.execute('UPDATE brackets SET show_full_first_round=? WHERE bracket_id=? AND family_id=?',
-          [showFullFirstRound, Number(visibilityRoute[1]), familyId]);
+        await pool.execute('UPDATE brackets SET show_full_first_round=? WHERE bracket_id=? AND group_id=?',
+          [showFullFirstRound, Number(visibilityRoute[1]), groupId]);
         send(200, { showFullFirstRound });
         return;
       }
@@ -409,9 +414,9 @@ const server = createServer(async (request, response) => {
         let result;
         try {
           await connection.beginTransaction();
-          result=await saveBracketParticipants(connection,{bracketId:Number(participantsRoute[1])||null,familyId,userId:authenticatedUser.userId,input,canAssignRoles:authenticatedUser.user_role==='super'});
+          result=await saveBracketParticipants(connection,{bracketId:Number(participantsRoute[1])||null,groupId,userId:authenticatedUser.userId,input,canAssignRoles:authenticatedUser.user_role==='super'});
           await connection.commit();
-        } catch(error) {await connection.rollback();send(error.status||400,{error:error.code==='ER_DUP_ENTRY'?'That email is already in use.':error.message});return;}
+        } catch(error) {await connection.rollback();send(error.code==='ER_DUP_ENTRY'?409:error.status||400,{error:error.code==='ER_DUP_ENTRY'?'That email is already in use.':error.message});return;}
         finally {connection.release();}
         const {statusNotifications=[],...saved}=result;
         let statusEmails;
@@ -425,7 +430,7 @@ const server = createServer(async (request, response) => {
       const albumRoute=url.pathname.match(/^\/api\/admin\/brackets(?:\/(\d+))?\/albums(?:\/(\d+))?$/);
       if(albumRoute && request.method==='DELETE' && albumRoute[1] && albumRoute[2]) {
         const connection=await pool.getConnection();
-        try{await connection.beginTransaction();const result=await removeBracketAlbum(connection,{bracketId:Number(albumRoute[1]),albumId:Number(albumRoute[2]),familyId});await connection.commit();send(200,result);}
+        try{await connection.beginTransaction();const result=await removeBracketAlbum(connection,{bracketId:Number(albumRoute[1]),albumId:Number(albumRoute[2]),groupId});await connection.commit();send(200,result);}
         catch(error){await connection.rollback();send(error.status||500,{error:error.status?error.message:'Could not remove album.'});}
         finally{connection.release();}return;
       }
@@ -433,7 +438,7 @@ const server = createServer(async (request, response) => {
         const input=await readJson(request),connection=await pool.getConnection();
         try {
           await connection.beginTransaction();
-          const result=await saveBracketAlbum(connection,{bracketId:Number(albumRoute[1])||null,albumId:Number(albumRoute[2])||null,familyId,userId:authenticatedUser.userId,input});
+          const result=await saveBracketAlbum(connection,{bracketId:Number(albumRoute[1])||null,albumId:Number(albumRoute[2])||null,groupId,userId:authenticatedUser.userId,input});
           await connection.commit();send(200,result);
         } catch(error) {await connection.rollback();send(error.status||500,{error:error.status?error.message:'Could not save album.'});}
         finally {connection.release();}
@@ -446,7 +451,7 @@ const server = createServer(async (request, response) => {
         const connection=await pool.getConnection();
         try {
           await connection.beginTransaction();
-          const result=request.method==='PUT'?await saveAdminBallots(connection,bracketId,matchupId,familyId,input):await loadAdminBallots(connection,bracketId,matchupId,familyId);
+          const result=request.method==='PUT'?await saveAdminBallots(connection,bracketId,matchupId,groupId,input):await loadAdminBallots(connection,bracketId,matchupId,groupId);
           await connection.commit(); send(200,result);
         } catch(error) { await connection.rollback(); send(error.status||500,{error:error.status?error.message:'Could not save matchup ballots.',requiresReset:!!error.requiresReset}); if(!error.status) console.error('Admin ballot edit failed:',error.message); }
         finally {connection.release();}
@@ -454,7 +459,7 @@ const server = createServer(async (request, response) => {
       }
       const pauseRoute = url.pathname.match(/^\/api\/admin\/brackets\/(\d+)\/(pause|resume)$/);
       if(request.method==='GET' && pauseRoute?.[2]==='resume') {
-        try { send(200,await getResumeSchedule(pool,Number(pauseRoute[1]),familyId)); }
+        try { send(200,await getResumeSchedule(pool,Number(pauseRoute[1]),groupId)); }
         catch(error) { send(error.status||500,{error:error.message}); }
         return;
       }
@@ -465,8 +470,8 @@ const server = createServer(async (request, response) => {
         try {
           await connection.beginTransaction();
           const result = pauseRoute[2]==='resume' && input.sessions !== undefined
-            ? await resumeWithSchedule(connection,Number(pauseRoute[1]),familyId,input)
-            : await setBracketPaused(connection,Number(pauseRoute[1]),familyId,pauseRoute[2] === 'pause');
+            ? await resumeWithSchedule(connection,Number(pauseRoute[1]),groupId,input)
+            : await setBracketPaused(connection,Number(pauseRoute[1]),groupId,pauseRoute[2] === 'pause');
           await connection.commit(); send(200,result);
         } catch (error) { await connection.rollback(); send(error.status || 500,{error:error.message}); }
         finally { connection.release(); }
@@ -478,7 +483,7 @@ const server = createServer(async (request, response) => {
         const connection = await pool.getConnection();
         try {
           await connection.beginTransaction();
-          const result = await saveBracketSongs(connection, { bracketId: Number(songsRoute[1]) || null, familyId, userId: authenticatedUser.userId, input });
+          const result = await saveBracketSongs(connection, { bracketId: Number(songsRoute[1]) || null, groupId, userId: authenticatedUser.userId, input });
           await connection.commit(); send(200, result);
         } catch (error) { await connection.rollback(); send(error.status || 400, { error: error.message, requiresReset:!!error.requiresReset }); }
         finally { connection.release(); }
@@ -489,7 +494,7 @@ const server = createServer(async (request, response) => {
         const connection = await pool.getConnection();
         try {
           await connection.beginTransaction();
-          const result = await saveParticipantEmails(connection, familyId, input);
+          const result = await saveParticipantEmails(connection, groupId, input);
           await connection.commit(); send(200, result);
         } catch (error) {
           await connection.rollback();
@@ -499,13 +504,13 @@ const server = createServer(async (request, response) => {
       }
       if (request.method === 'GET' && url.pathname === '/api/admin/brackets/participants') {
         if(authenticatedUser.user_role!=='super') await authorizeBracket(pool,authenticatedUser.userId,Number(url.searchParams.get('bracketId')),{manageOnly:true});
-        const [members] = await pool.execute('SELECT user_id AS userId,display_name AS displayName,email FROM users WHERE family_id=? ORDER BY display_name',[familyId]);
+        const [members] = await pool.execute('SELECT user_id AS userId,display_name AS displayName,email FROM users WHERE group_id=? ORDER BY display_name',[groupId]);
         send(200,{members}); return;
       }
       const duplicateRoute=url.pathname.match(/^\/api\/admin\/brackets\/(\d+)\/duplicate$/);
       if(duplicateRoute && request.method==='POST') {
         const input=await readJson(request),connection=await pool.getConnection();
-        try{await connection.beginTransaction();const result=await duplicateBracket(connection,{bracketId:Number(duplicateRoute[1]),familyId,userId:authenticatedUser.userId,input});await connection.commit();send(201,result);}
+        try{await connection.beginTransaction();const result=await duplicateBracket(connection,{bracketId:Number(duplicateRoute[1]),groupId,userId:authenticatedUser.userId,input});await connection.commit();send(201,result);}
         catch(error){await connection.rollback();send(error.status||400,{error:error.message});}
         finally{connection.release();}return;
       }
@@ -514,7 +519,7 @@ const server = createServer(async (request, response) => {
         const input=await readJson(request),connection=await pool.getConnection();
         try {
           await connection.beginTransaction();
-          await saveUndrawnBracketRandomization(connection,{bracketId:Number(randomizationRoute[1]),familyId,mode:input?.randomizationMode});
+          await saveUndrawnBracketRandomization(connection,{bracketId:Number(randomizationRoute[1]),groupId,mode:input?.randomizationMode});
           await connection.commit();
           send(200,{saved:true});
         } catch(error) {
@@ -526,32 +531,32 @@ const server = createServer(async (request, response) => {
       const draftSessionRoute=url.pathname.match(/^\/api\/admin\/brackets\/(\d+)\/session-settings$/);
       if(draftSessionRoute && request.method==='PUT') {
         const input=await readJson(request),connection=await pool.getConnection();
-        try{await connection.beginTransaction();const result=await saveDraftSessionSettings(connection,{bracketId:Number(draftSessionRoute[1]),familyId,userId:authenticatedUser.userId,input});await connection.commit();send(200,result);}
+        try{await connection.beginTransaction();const result=await saveDraftSessionSettings(connection,{bracketId:Number(draftSessionRoute[1]),groupId,userId:authenticatedUser.userId,input});await connection.commit();send(200,result);}
         catch(error){await connection.rollback();send(error.status||400,{error:error.message});}
         finally{connection.release();}return;
       }
       const sessionPlaylistsRoute=url.pathname.match(/^\/api\/admin\/brackets\/(\d+)\/session-playlists$/);
       if(sessionPlaylistsRoute && request.method==='PUT') {
         const input=await readJson(request),connection=await pool.getConnection();
-        try {await connection.beginTransaction();const result=await updateBracketSessionPlaylists(connection,Number(sessionPlaylistsRoute[1]),familyId,input.sessionPlaylists);await connection.commit();send(200,result);}
+        try {await connection.beginTransaction();const result=await updateBracketSessionPlaylists(connection,Number(sessionPlaylistsRoute[1]),groupId,input.sessionPlaylists);await connection.commit();send(200,result);}
         catch(error){await connection.rollback();send(error.status||500,{error:error.status?error.message:'Could not save session playlists.'});}
         finally{connection.release();}return;
       }
       const sessionsRoute=url.pathname.match(/^\/api\/admin\/brackets\/(\d+)\/sessions$/);
       if(sessionsRoute && ['GET','PUT'].includes(request.method)) {
         const bracketId=Number(sessionsRoute[1]);
-        if(request.method==='GET'){try{const data=await getManagedSessions(pool,bracketId,familyId);const matchups=await getSessionPlaylistMatchups(pool,bracketId);send(200,{...data,sessions:data.sessions.map(session=>({...session,matchups:matchups.filter(match=>match.weekNumber===session.weekNumber)}))});}catch(error){send(error.status||400,{error:error.message});}return;}
+        if(request.method==='GET'){try{const data=await getManagedSessions(pool,bracketId,groupId);const matchups=await getSessionPlaylistMatchups(pool,bracketId);send(200,{...data,sessions:data.sessions.map(session=>({...session,matchups:matchups.filter(match=>match.weekNumber===session.weekNumber)}))});}catch(error){send(error.status||400,{error:error.message});}return;}
         const input=await readJson(request),connection=await pool.getConnection();
-        try{await connection.beginTransaction();const result=await saveManagedSessions(connection,bracketId,familyId,input,{allowCompleted:authenticatedUser.user_role==='super'});await connection.commit();send(200,result);}
+        try{await connection.beginTransaction();const result=await saveManagedSessions(connection,bracketId,groupId,input,{allowCompleted:authenticatedUser.user_role==='super'});await connection.commit();send(200,result);}
         catch(error){await connection.rollback();send(error.status||400,{error:error.message});}
         finally{connection.release();}return;
       }
       const advanceRoute=url.pathname.match(/^\/api\/admin\/brackets\/(\d+)\/advance-week$/);
       if(advanceRoute && ['GET','POST'].includes(request.method)) {
         const bracketId=Number(advanceRoute[1]);
-        if(request.method==='GET') {try{send(200,await getAdvanceWeekPlan(pool,bracketId,familyId));}catch(error){send(error.status||400,{error:error.message});}return;}
+        if(request.method==='GET') {try{send(200,await getAdvanceWeekPlan(pool,bracketId,groupId));}catch(error){send(error.status||400,{error:error.message});}return;}
         const input=await readJson(request),connection=await pool.getConnection();
-        try {await connection.beginTransaction();const result=await advanceWeek(connection,bracketId,familyId,input);await connection.commit();send(200,result);}
+        try {await connection.beginTransaction();const result=await advanceWeek(connection,bracketId,groupId,input);await connection.commit();send(200,result);}
         catch(error){await connection.rollback();send(error.status||400,{error:error.message});}
         finally{connection.release();}return;
       }
@@ -561,7 +566,7 @@ const server = createServer(async (request, response) => {
         try {
           await connection.beginTransaction();
           if (authenticatedUser.user_role!=='super') await saveBracketRoles(connection,Number(draftRoute[1]),input.participantIds??[],input.participantRoles,false);
-          const result=await saveBracketDraft(connection,{bracketId:draftRoute[1]?Number(draftRoute[1]):null,familyId,userId:authenticatedUser.userId,input});
+          const result=await saveBracketDraft(connection,{bracketId:draftRoute[1]?Number(draftRoute[1]):null,groupId,userId:authenticatedUser.userId,input});
           await connection.commit();send(draftRoute[1]?200:201,result);
         } catch(error){await connection.rollback();send(error.status||400,{error:error.message});}
         finally{connection.release();}
@@ -573,7 +578,7 @@ const server = createServer(async (request, response) => {
                   b.songs_per_session AS songsPerSession,b.session_duration_minutes AS sessionDurationMinutes,b.tiebreaker_option AS tiebreakerOption,b.automatic_emails_disabled AS automaticEmailsDisabled,b.anonymous,b.seeding_size AS seedingSize,b.randomization_mode AS randomizationMode,DATE_FORMAT(b.finale_at,'%Y-%m-%d') AS finaleAt,b.finale_start_round AS finaleStartRound,
                   COUNT(DISTINCT bs.bracket_song_id) AS songCount
            FROM brackets b LEFT JOIN bracket_songs bs ON bs.bracket_id=b.bracket_id
-           WHERE b.family_id=? AND (?='super' OR EXISTS (SELECT 1 FROM bracket_members cm WHERE cm.bracket_id=b.bracket_id AND cm.user_id=? AND cm.bracket_role='commissioner' AND cm.invitation_status='accepted')) GROUP BY b.bracket_id ORDER BY b.created_at DESC`, [familyId,authenticatedUser.user_role,authenticatedUser.userId]);
+           WHERE b.group_id=? AND (?='super' OR EXISTS (SELECT 1 FROM bracket_members cm WHERE cm.bracket_id=b.bracket_id AND cm.user_id=? AND cm.bracket_role='commissioner' AND cm.invitation_status='accepted')) GROUP BY b.bracket_id ORDER BY b.created_at DESC`, [groupId,authenticatedUser.user_role,authenticatedUser.userId]);
         send(200, { brackets: rows.map(bracketListRecord) }); return;
       }
       if (request.method === 'GET' && /^\/api\/admin\/brackets\/\d+$/.test(url.pathname)) {
@@ -581,7 +586,7 @@ const server = createServer(async (request, response) => {
         const [rows] = await pool.execute(
           `SELECT b.bracket_id AS bracketId,b.title,b.artist,b.logo_url AS logoUrl,b.draft_settings AS draftSettings,${effectiveBracketStatus} AS status,b.start_at AS startAt,b.paused_at AS pausedAt,
                   b.songs_per_session AS songsPerSession,b.session_duration_minutes AS sessionDurationMinutes,b.tiebreaker_option AS tiebreakerOption,b.automatic_emails_disabled AS automaticEmailsDisabled,b.voting_reminder_hours AS votingReminderHours,b.anonymous,b.seeding_size AS seedingSize,b.randomization_mode AS randomizationMode,DATE_FORMAT(b.finale_at,'%Y-%m-%d') AS finaleAt,b.finale_start_round AS finaleStartRound
-           FROM brackets b WHERE b.bracket_id=? AND b.family_id=?`, [id,familyId]);
+           FROM brackets b WHERE b.bracket_id=? AND b.group_id=?`, [id,groupId]);
         if (!rows.length) { send(404, { error:'Bracket not found.' }); return; }
         const [[songs],[members],[rounds]] = await Promise.all([
           pool.execute('SELECT bs.bracket_song_id AS bracketSongId,bs.position,bs.bracket_album_id AS albumId,bs.seed_number AS seed,bs.assigned_seed AS assignedSeed,s.title,s.artist,s.category,COALESCE(ba.title,s.album) AS album,CASE WHEN ba.bracket_album_id IS NOT NULL THEN ba.year ELSE s.year END AS year,s.youtube_url AS youtubeUrl,s.spotify_url AS spotifyUrl,CASE WHEN ba.bracket_album_id IS NOT NULL THEN ba.album_cover_url ELSE s.album_cover_url END AS albumCoverUrl FROM bracket_songs bs JOIN songs s ON s.song_id=bs.song_id LEFT JOIN bracket_albums ba ON ba.bracket_id=bs.bracket_id AND ba.bracket_album_id=bs.bracket_album_id WHERE bs.bracket_id=? ORDER BY bs.position,bs.bracket_song_id',[id]),
@@ -629,11 +634,11 @@ const server = createServer(async (request, response) => {
           const existingSongIds=new Map();
           let sessionPlaylists=input.sessionPlaylists;
           if (id) {
-            const [exists]=await connection.execute('SELECT * FROM brackets WHERE bracket_id=? AND family_id=? FOR UPDATE',[id,familyId]);
+            const [exists]=await connection.execute('SELECT * FROM brackets WHERE bracket_id=? AND group_id=? FOR UPDATE',[id,groupId]);
             if (!exists.length) { await connection.rollback(); send(404,{error:'Bracket not found.'}); return; }
             if (input.votingReminderHours===undefined) validateVotingReminderHours(exists[0].voting_reminder_hours,duration);
             if(input.sessionSchedule!==undefined) {
-              const current=await getManagedSessions(connection,id,familyId,true);
+              const current=await getManagedSessions(connection,id,groupId,true);
               if(current.sessions.length && input.sessionScheduleRevision!==current.revision) {await connection.rollback();send(409,{error:'Session dates or results changed while this form was open. Close and reopen the bracket form before saving.'});return;}
             }
             sessionPlaylists ??= await getSessionPlaylists(connection,id);
@@ -651,7 +656,7 @@ const server = createServer(async (request, response) => {
               await saveVotingReminderSetting(connection,id,input.votingReminderHours);
               if (input.logoUrl !== undefined) await connection.execute('UPDATE brackets SET logo_url=? WHERE bracket_id=?',[logoUrl,id]);
               await connection.execute("UPDATE brackets SET status=CASE WHEN status='draft' THEN 'active' ELSE status END,draft_settings=NULL WHERE bracket_id=?",[id]);
-              await applySubmittedSessionSchedule(connection,id,familyId,input.sessionSchedule,{allowCompleted:authenticatedUser.user_role==='super'});
+              await applySubmittedSessionSchedule(connection,id,groupId,input.sessionSchedule,{allowCompleted:authenticatedUser.user_role==='super'});
               await saveSessionPlaylists(connection,id,sessionPlaylists);
               await saveBracketRoles(connection,id,participants,input.participantRoles,authenticatedUser.user_role==='super');
               await connection.commit(); const invitations=await sendInvitations(pool,id); send(200,{bracketId:id,saved:true,historyPreserved:true,invitations}); return;
@@ -675,7 +680,7 @@ const server = createServer(async (request, response) => {
           } else {
             seedingSize ??= null;
             try {validateSeedTiebreaker(tiebreakerOption,seedingSize);validateAssignedSeeds(songDetails??[],seedingSize,count);}catch(error){await connection.rollback();send(400,{error:error.message});return;}
-            const [res]=await connection.execute("INSERT INTO brackets (family_id,created_by_user_id,title,artist,start_at,songs_per_session,session_duration_minutes,tiebreaker_option,anonymous,randomization_mode,status) VALUES (?,?,?,?,?,?,?,?,?,?,'active')",[familyId,authenticatedUser.userId,title,String(input.artist).trim(),new Date(input.startAt),sessionSize,duration,tiebreakerOption,anonymous??false,randomizationMode??'none']);
+            const [res]=await connection.execute("INSERT INTO brackets (group_id,created_by_user_id,title,artist,start_at,songs_per_session,session_duration_minutes,tiebreaker_option,anonymous,randomization_mode,status) VALUES (?,?,?,?,?,?,?,?,?,?,'active')",[groupId,authenticatedUser.userId,title,String(input.artist).trim(),new Date(input.startAt),sessionSize,duration,tiebreakerOption,anonymous??false,randomizationMode??'none']);
             id=res.insertId;
           }
           await saveAutomaticEmailSetting(connection,id,input.automaticEmailsDisabled);
@@ -683,10 +688,10 @@ const server = createServer(async (request, response) => {
           await connection.execute('UPDATE brackets SET seeding_size=?,draft_settings=NULL WHERE bracket_id=?',[seedingSize??null,id]);
           if (input.logoUrl !== undefined) await connection.execute('UPDATE brackets SET logo_url=? WHERE bracket_id=?',[logoUrl,id]);
           if(finalePlan!==undefined) await connection.execute('UPDATE brackets SET finale_at=?,finale_start_round=? WHERE bracket_id=?',[finalePlan.finaleAt,finalePlan.finaleStartRound,id]);
-          const [memberRows]=await connection.execute(`SELECT user_id FROM users WHERE family_id=? AND user_id IN (${participants.map(()=>'?').join(',')})`,[familyId,...participants]);
-          if (memberRows.length!==participants.length) { await connection.rollback(); send(400,{error:'One or more participants are not members of your family.'}); return; }
+          const [memberRows]=await connection.execute(`SELECT user_id FROM users WHERE group_id=? AND user_id IN (${participants.map(()=>'?').join(',')})`,[groupId,...participants]);
+          if (memberRows.length!==participants.length) { await connection.rollback(); send(400,{error:'One or more participants are not members of your group.'}); return; }
           await connection.execute(`DELETE FROM bracket_members WHERE bracket_id=? AND user_id NOT IN (${participants.map(()=>'?').join(',')})`,[id,...participants]);
-          for (const userId of participants) await connection.execute("INSERT IGNORE INTO bracket_members (bracket_id,family_id,user_id,finale_participant,non_finale_participant,invitation_status) VALUES (?,?,?,TRUE,TRUE,'pending')",[id,familyId,userId]);
+          for (const userId of participants) await connection.execute("INSERT IGNORE INTO bracket_members (bracket_id,group_id,user_id,finale_participant,non_finale_participant,invitation_status) VALUES (?,?,?,TRUE,TRUE,'pending')",[id,groupId,userId]);
           const entries=[];
           for (let i=0;i<titles.length;i++) {
             const details = songDetails?.[i];
@@ -734,7 +739,7 @@ const server = createServer(async (request, response) => {
           }
           for(let r=0;r<roundCount-1;r++) for(let i=0;i<matchIdsByRound[r].length;i++) await connection.execute('UPDATE matchups SET next_matchup_id=?,next_slot=? WHERE matchup_id=?',[matchIdsByRound[r+1][Math.floor(i/2)],i%2===0?'A':'B',matchIdsByRound[r][i]]);
           if(randomSettings.mode!=='none') await connection.execute('UPDATE bracket_rounds SET randomized_at=NOW(6) WHERE bracket_id=? AND round_number=1',[id]);
-          await applySubmittedSessionSchedule(connection,id,familyId,input.sessionSchedule,{allowCompleted:authenticatedUser.user_role==='super'});
+          await applySubmittedSessionSchedule(connection,id,groupId,input.sessionSchedule,{allowCompleted:authenticatedUser.user_role==='super'});
               await saveSessionPlaylists(connection,id,sessionPlaylists);
           await saveBracketRoles(connection,id,participants,input.participantRoles,authenticatedUser.user_role==='super');
               await connection.commit(); const invitations=await sendInvitations(pool,id); send(isUpdate?200:201,{bracketId:id,saved:true,invitations}); return;
@@ -745,7 +750,7 @@ const server = createServer(async (request, response) => {
         const connection=await pool.getConnection();
         try {
           await connection.beginTransaction();
-          const [rows]=await connection.execute('SELECT bracket_id FROM brackets WHERE bracket_id=? AND family_id=? FOR UPDATE',[id,familyId]);
+          const [rows]=await connection.execute('SELECT bracket_id FROM brackets WHERE bracket_id=? AND group_id=? FOR UPDATE',[id,groupId]);
           if (!rows.length) { await connection.rollback(); send(404,{error:'Bracket not found.'}); return; }
           // Capture only this bracket's catalog songs, locking them before unlinking.
           const [ownedSongs]=await connection.execute('SELECT s.song_id FROM songs s JOIN bracket_songs bs ON bs.song_id=s.song_id WHERE bs.bracket_id=? ORDER BY s.song_id FOR UPDATE',[id]);
@@ -782,7 +787,7 @@ const server = createServer(async (request, response) => {
            AND (${effectiveBracketStatus}='active' OR b.start_at>NOW() OR bm.invitation_status='pending')
          ORDER BY b.start_at DESC,b.created_at DESC`,[authenticatedUser.userId]);
       const [[history]]=await pool.execute(`SELECT EXISTS (
-        SELECT 1 FROM bracket_members bm JOIN brackets b ON b.bracket_id=bm.bracket_id AND b.family_id=bm.family_id
+        SELECT 1 FROM bracket_members bm JOIN brackets b ON b.bracket_id=bm.bracket_id AND b.group_id=bm.group_id
         WHERE bm.user_id=? AND bm.invitation_status='accepted'
           AND (bm.non_finale_participant=TRUE OR bm.finale_participant=TRUE)
           AND (b.status='complete' OR b.completed_at IS NOT NULL)
@@ -797,17 +802,17 @@ const server = createServer(async (request, response) => {
 
   if (request.method === 'GET' && url.pathname === '/api/brackets') {
     try {
-      const [users] = await pool.execute('SELECT family_id AS familyId FROM users WHERE user_id=?',[authenticatedUser.userId]);
-      const familyId = Number(users[0]?.familyId);
-      const requestedFamilyId = Number(url.searchParams.get('familyId') || familyId);
-      if (!familyId || requestedFamilyId !== familyId) { send(403,{error:'This bracket family is not available to your account.'}); return; }
+      const [users] = await pool.execute('SELECT group_id AS groupId FROM users WHERE user_id=?',[authenticatedUser.userId]);
+      const groupId = Number(users[0]?.groupId);
+      const requestedGroupId = Number(url.searchParams.get('groupId') || groupId);
+      if (!groupId || requestedGroupId !== groupId) { send(403,{error:'This bracket group is not available to your account.'}); return; }
       const [brackets] = await pool.execute(
         `SELECT b.bracket_id AS bracketId,b.title,b.artist,b.logo_url AS logoUrl,b.bracket_year AS bracketYear,${effectiveBracketStatus} AS status,
-                f.name AS familyName,
+                f.name AS groupName,
                 (SELECT COUNT(*) FROM bracket_songs bs WHERE bs.bracket_id=b.bracket_id) AS songCount,
                 (SELECT COUNT(*) FROM bracket_rounds r WHERE r.bracket_id=b.bracket_id) AS roundCount
-         FROM brackets b JOIN families f ON f.family_id=b.family_id
-         WHERE b.family_id=? AND (?='super' OR (b.status<>'draft' AND EXISTS (SELECT 1 FROM bracket_members bm WHERE bm.bracket_id=b.bracket_id AND bm.user_id=? AND bm.invitation_status='accepted'))) ORDER BY b.created_at DESC,b.bracket_id DESC`,[familyId,authenticatedUser.user_role,authenticatedUser.userId]);
+         FROM brackets b JOIN user_groups f ON f.group_id=b.group_id
+         WHERE b.group_id=? AND (?='super' OR (b.status<>'draft' AND EXISTS (SELECT 1 FROM bracket_members bm WHERE bm.bracket_id=b.bracket_id AND bm.user_id=? AND bm.invitation_status='accepted'))) ORDER BY b.created_at DESC,b.bracket_id DESC`,[groupId,authenticatedUser.user_role,authenticatedUser.userId]);
       send(200,{brackets});
     } catch(error) {
       console.error('Bracket list request failed:',error.message);
@@ -849,12 +854,12 @@ const server = createServer(async (request, response) => {
       const [matchupRows] = await connection.execute(
         `SELECT m.matchup_id AS matchupId, m.bracket_id AS bracketId,
                 m.song_a_entry_id AS songAEntryId, m.song_b_entry_id AS songBEntryId,
-                ${effectiveBracketStatus} AS bracketStatus, f.family_id AS familyId,
+                ${effectiveBracketStatus} AS bracketStatus, f.group_id AS groupId,
                 fs.status AS finaleModeStatus,b.paused_at AS pausedAt,r.round_number AS roundNumber,b.finale_start_round AS finaleStartRound,${awaitingFinaleSql('b')} AS awaitingFinale,${readyRoundSql('b','r')} AS roundReady,
                 (w.opens_at <= NOW(6) AND (w.closes_at IS NULL OR w.closes_at > NOW(6)) AND ${priorSessionsReadySql('b','w')}) AS votingOpen
          FROM matchups m
          JOIN brackets b ON b.bracket_id = m.bracket_id
-         JOIN families f ON f.family_id = b.family_id
+         JOIN user_groups f ON f.group_id = b.group_id
          JOIN bracket_weeks w ON w.week_id = m.week_id AND w.bracket_id = m.bracket_id
          JOIN bracket_rounds r ON r.bracket_id=m.bracket_id AND r.round_id=w.round_id
          LEFT JOIN bracket_finale_sessions fs ON fs.bracket_id=b.bracket_id
@@ -889,7 +894,7 @@ const server = createServer(async (request, response) => {
       );
       if (members.length === 0) {
         await connection.rollback();
-        send(403, { error: 'This user is not a member of the bracket family.' });
+        send(403, { error: 'This user is not a member of the bracket group.' });
         return;
       }
       if (matchup.bracketStatus !== 'active' || !Boolean(matchup.votingOpen)) {
@@ -1219,17 +1224,17 @@ const server = createServer(async (request, response) => {
       }
 
       const [[brackets], [users]] = await Promise.all([
-        pool.execute('SELECT family_id AS familyId FROM brackets WHERE bracket_id=?', [bracketId]),
-        pool.execute('SELECT family_id AS familyId FROM users WHERE user_id=?', [authenticatedUser.userId])
+        pool.execute('SELECT group_id AS groupId FROM brackets WHERE bracket_id=?', [bracketId]),
+        pool.execute('SELECT group_id AS groupId FROM users WHERE user_id=?', [authenticatedUser.userId])
       ]);
-      if (!brackets.length || Number(brackets[0].familyId) !== Number(users[0]?.familyId)) {
+      if (!brackets.length || Number(brackets[0].groupId) !== Number(users[0]?.groupId)) {
         send(404, { error: 'Bracket not found.' }); return;
       }
       const [rounds] = await pool.execute('SELECT round_id FROM bracket_rounds WHERE bracket_id=? AND round_number=?', [bracketId, startRoundNumber]);
       if (!rounds.length) { send(400, { error: 'The selected round does not exist in this bracket.' }); return; }
       const [members] = await pool.execute(
-        `SELECT user_id FROM bracket_members WHERE bracket_id=? AND family_id=? AND invitation_status='accepted' AND user_id IN (${participantIds.map(() => '?').join(',')})`,
-        [bracketId, brackets[0].familyId, ...participantIds]);
+        `SELECT user_id FROM bracket_members WHERE bracket_id=? AND group_id=? AND invitation_status='accepted' AND user_id IN (${participantIds.map(() => '?').join(',')})`,
+        [bracketId, brackets[0].groupId, ...participantIds]);
       if (members.length !== participantIds.length) { send(400, { error: 'Every finale participant must already belong to this bracket.' }); return; }
 
       const connection = await pool.getConnection();
@@ -1239,8 +1244,8 @@ const server = createServer(async (request, response) => {
         if (!timing?.hasStarted) throw Object.assign(new Error('Finale Mode cannot start before the scheduled bracket start time.'),{status:409});
         await connection.execute(
           `UPDATE bracket_members SET finale_participant=CASE WHEN user_id IN (${participantIds.map(() => '?').join(',')}) THEN TRUE ELSE FALSE END
-           WHERE bracket_id=? AND family_id=?`,
-          [...participantIds, bracketId, brackets[0].familyId]);
+           WHERE bracket_id=? AND group_id=?`,
+          [...participantIds, bracketId, brackets[0].groupId]);
         await connection.execute(
           `INSERT INTO bracket_finale_sessions (bracket_id,started_by_user_id,start_round_number,status,started_at,completed_at)
            VALUES (?,?,?,'active',NOW(),NULL)
@@ -1295,10 +1300,10 @@ const server = createServer(async (request, response) => {
     const [bracketRows] = await pool.execute(
       `SELECT b.bracket_id AS bracketId, b.title, b.artist,b.logo_url AS logoUrl,b.tiebreaker_option AS tiebreakerOption,
               b.bracket_year AS bracketYear, ${effectiveBracketStatus} AS status,b.automatic_emails_disabled AS automaticEmailsDisabled,b.anonymous,b.seeding_size AS seedingSize,b.randomization_mode AS randomizationMode,DATE_FORMAT(b.finale_at,'%Y-%m-%d') AS finaleAt,b.finale_start_round AS finaleStartRound,
-              f.name AS familyName,
+              f.name AS groupName,
               (SELECT COUNT(*) FROM bracket_songs bs WHERE bs.bracket_id = b.bracket_id) AS songCount
        FROM brackets b
-       JOIN families f ON f.family_id = b.family_id
+       JOIN user_groups f ON f.group_id = b.group_id
        WHERE b.bracket_id = ?`,
       [bracketId]
     );

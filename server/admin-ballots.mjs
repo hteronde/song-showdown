@@ -72,8 +72,8 @@ export async function getBallotEditingRound(c,bracketId) {
 }
 export function roundAllowsBallotEditing(round,currentRound) { return round>=currentRound-1 && round<=currentRound; }
 
-export async function loadAdminBallots(c,bracketId,matchupId,familyId,lock=false) {
-  const [brackets]=await c.execute('SELECT bracket_id FROM brackets WHERE bracket_id=? AND family_id=?'+(lock?' FOR UPDATE':''),[bracketId,familyId]);
+export async function loadAdminBallots(c,bracketId,matchupId,groupId,lock=false) {
+  const [brackets]=await c.execute('SELECT bracket_id FROM brackets WHERE bracket_id=? AND group_id=?'+(lock?' FOR UPDATE':''),[bracketId,groupId]);
   if(!brackets.length) throw fail(404,'Bracket not found.');
   const [rows]=await c.execute(`SELECT m.matchup_id AS matchupId,m.song_a_entry_id AS songAEntryId,m.song_b_entry_id AS songBEntryId,
     m.winner_entry_id AS winnerEntryId,m.admin_tiebreaker_entry_id AS tieBreakEntryId,m.tiebreaker_override AS tieOverride,m.random_tiebreaker_vote_entry_id AS randomVote,m.decided_tiebreaker AS tieBreakMethod,m.next_matchup_id AS nextMatchupId,m.next_slot AS nextSlot,
@@ -122,9 +122,9 @@ export async function loadAdminBallots(c,bracketId,matchupId,familyId,lock=false
   return {...match,tieBreakSelection,canSetTieBreak,canPickTieSong,participants,revision:ballotRevision(match,participants),canEdit:!editRestriction,editRestriction};
 }
 
-export async function saveAdminBallots(c,bracketId,matchupId,familyId,input) {
+export async function saveAdminBallots(c,bracketId,matchupId,groupId,input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw fail(400,'Provide ballot edits as a JSON object.');
-  const match=await loadAdminBallots(c,bracketId,matchupId,familyId,true);
+  const match=await loadAdminBallots(c,bracketId,matchupId,groupId,true);
   if(!match.canSetTieBreak || (!match.canEdit && (!Array.isArray(input.ballots) || input.ballots.length))) throw fail(409,match.editRestriction);
   if(input.revision!==match.revision) throw fail(409,'Votes have changed since this editor opened. Close and reopen the editor to load the latest votes.');
   if (!(Array.isArray(input.ballots) && input.ballots.length===0 && Object.hasOwn(input,'tieBreakEntryId'))) validateBallotEdits(input.ballots,match.participants,match);

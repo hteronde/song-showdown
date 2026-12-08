@@ -22,7 +22,7 @@ test('requires reset confirmation for structural song changes with activity', as
     if (sql.startsWith('SELECT bracket_song_id')) return [[{bracket_song_id:100,song_id:50,seed_number:1}]];
     throw new Error('Unexpected mutation');
   }};
-  await assert.rejects(saveBracketSongs(connection,{bracketId:6,familyId:1,userId:1,input:{songs:[song]}}),{status:409,requiresReset:true});
+  await assert.rejects(saveBracketSongs(connection,{bracketId:6,groupId:1,userId:1,input:{songs:[song]}}),{status:409,requiresReset:true});
   assert.ok(calls.every(sql=>sql.startsWith('SELECT')));
 });
 
@@ -39,7 +39,7 @@ test('edits existing song metadata without rebuilding matchups or saving other s
     if (sql.startsWith('UPDATE') || sql.startsWith('DELETE')) return [{affectedRows:1}];
     throw new Error(`Unexpected SQL: ${sql}`);
   }};
-  const saved=await saveBracketSongs(connection,{bracketId:6,familyId:1,userId:1,input:{title:'Unsaved title',artist:'Unsaved artist',songs:[{...song,bracketSongId:100}]}});
+  const saved=await saveBracketSongs(connection,{bracketId:6,groupId:1,userId:1,input:{title:'Unsaved title',artist:'Unsaved artist',songs:[{...song,bracketSongId:100}]}});
   assert.equal(saved.bracketId,6);
   assert.equal(saved.needsSetup,false);
   assert.equal(saved.songs[0].bracketSongId,100);
@@ -61,7 +61,7 @@ test('reordering saves explicit positions and retains song-entry IDs', async () 
     if(sql.startsWith('UPDATE')||sql.startsWith('DELETE'))return [{affectedRows:1}];
     throw new Error(`Unexpected SQL: ${sql}`);
   }};
-  const result=await saveBracketSongs(connection,{bracketId:6,familyId:1,userId:1,input:{songs:[{...song,title:'Second',seed:2,bracketSongId:101},{...song,title:'First',seed:1,bracketSongId:100}]}});
+  const result=await saveBracketSongs(connection,{bracketId:6,groupId:1,userId:1,input:{songs:[{...song,title:'Second',seed:2,bracketSongId:101},{...song,title:'First',seed:1,bracketSongId:100}]}});
   assert.deepEqual(result.songs.map(song=>[song.bracketSongId,song.position]),[[101,1],[100,2]]);
   assert.deepEqual(calls.filter(({sql})=>sql.startsWith('UPDATE bracket_songs SET position')).map(({params})=>params),[[1,6,101],[2,6,100]]);
   assert.ok(!calls.some(({sql})=>sql.startsWith('DELETE FROM bracket_songs')||sql.startsWith('INSERT INTO bracket_songs')));

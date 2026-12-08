@@ -38,8 +38,8 @@ export async function updateSongDetailsInPlace(c,bracketId,entries,songs,seeds,{
 }
 export async function applyLiveBracketEdit(c,bracket,entries,input,seeds) {
   const bracketId=bracket.bracket_id;
-  const [members]=await c.execute(`SELECT user_id FROM users WHERE family_id=? AND user_id IN (${input.participantIds.map(()=>'?').join(',')})`,[bracket.family_id,...input.participantIds]);
-  if(members.length!==input.participantIds.length) throw Object.assign(new Error('One or more participants are not members of your family.'),{status:400});
+  const [members]=await c.execute(`SELECT user_id FROM users WHERE group_id=? AND user_id IN (${input.participantIds.map(()=>'?').join(',')})`,[bracket.group_id,...input.participantIds]);
+  if(members.length!==input.participantIds.length) throw Object.assign(new Error('One or more participants are not members of your group.'),{status:400});
   await updateSongDetailsInPlace(c,bracketId,entries,input.songs,seeds);
   if(Number(bracket.session_duration_minutes)!==Number(input.sessionDurationMinutes)) {
     const [[clock]]=await c.execute('SELECT COALESCE(paused_at,NOW()) AS effectiveNow FROM brackets WHERE bracket_id=?',[bracketId]);
@@ -49,5 +49,5 @@ export async function applyLiveBracketEdit(c,bracket,entries,input,seeds) {
   await c.execute('UPDATE brackets SET title=?,artist=?,session_duration_minutes=?,tiebreaker_option=?,anonymous=? WHERE bracket_id=?',[input.title.trim(),input.artist.trim(),input.sessionDurationMinutes,input.tiebreakerOption,input.anonymous??!!bracket.anonymous,bracketId]);
   if(Object.hasOwn(input,'finaleAt')||Object.hasOwn(input,'finaleStartRound')) await c.execute('UPDATE brackets SET finale_at=?,finale_start_round=? WHERE bracket_id=?',[input.finaleAt??null,input.finaleStartRound??null,bracketId]);
   await c.execute(`DELETE FROM bracket_members WHERE bracket_id=? AND user_id NOT IN (${input.participantIds.map(()=>'?').join(',')})`,[bracketId,...input.participantIds]);
-  for(const userId of input.participantIds) await c.execute('INSERT IGNORE INTO bracket_members (bracket_id,family_id,user_id,non_finale_participant,finale_participant,invitation_status) VALUES (?,?,?,TRUE,TRUE,\'pending\')',[bracketId,bracket.family_id,userId]);
+  for(const userId of input.participantIds) await c.execute('INSERT IGNORE INTO bracket_members (bracket_id,group_id,user_id,non_finale_participant,finale_participant,invitation_status) VALUES (?,?,?,TRUE,TRUE,\'pending\')',[bracketId,bracket.group_id,userId]);
 }

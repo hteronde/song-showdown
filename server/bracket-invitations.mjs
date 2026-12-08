@@ -17,8 +17,8 @@ export function invitationEmail(invite, appUrl) {
 export async function getBracketInvitation(c, bracketId, userId) {
   const [rows] = await c.execute(`SELECT b.bracket_id AS bracketId,b.title,b.artist,b.start_at AS startAt,b.status,
     u.user_role,bm.bracket_role,bm.invitation_status AS invitationStatus
-    FROM brackets b JOIN users u ON u.family_id=b.family_id
-    LEFT JOIN bracket_members bm ON bm.bracket_id=b.bracket_id AND bm.user_id=u.user_id AND bm.family_id=b.family_id
+    FROM brackets b JOIN users u ON u.group_id=b.group_id
+    LEFT JOIN bracket_members bm ON bm.bracket_id=b.bracket_id AND bm.user_id=u.user_id AND bm.group_id=b.group_id
     WHERE b.bracket_id=? AND u.user_id=?`, [bracketId, userId]);
   const row = rows[0];
   if (!row || (row.user_role !== 'super' && (!row.invitationStatus || row.status === 'draft' && !(row.bracket_role === 'commissioner' && row.invitationStatus === 'accepted')))) throw fail(404, 'Invitation not found or no longer available.');
@@ -32,7 +32,7 @@ export async function respondToInvitation(c, bracketId, userId, response) {
   const [brackets] = await c.execute('SELECT bracket_id,status FROM brackets WHERE bracket_id=? FOR UPDATE', [bracketId]);
   if (!brackets.length || brackets[0].status === 'draft') throw fail(404, 'Invitation not available.');
   const [members] = await c.execute(`SELECT bm.invitation_status AS status FROM bracket_members bm
-    JOIN users u ON u.user_id=bm.user_id AND u.family_id=bm.family_id
+    JOIN users u ON u.user_id=bm.user_id AND u.group_id=bm.group_id
     WHERE bm.bracket_id=? AND bm.user_id=? FOR UPDATE`, [bracketId, userId]);
   if (!members.length) throw fail(404, 'Invitation not found or no longer available.');
   if (members[0].status === response) return { invitationStatus: response };
@@ -45,7 +45,7 @@ export async function respondToInvitation(c, bracketId, userId, response) {
 export async function listBracketInvitations(c, bracketId) {
   const [rows] = await c.execute(`SELECT bm.user_id AS userId,u.display_name AS displayName,u.email,
     bm.bracket_role,bm.invitation_status AS status,bm.invitation_delivery AS delivery,bm.invitation_sent_at AS sentAt
-    FROM bracket_members bm JOIN users u ON u.user_id=bm.user_id AND u.family_id=bm.family_id
+    FROM bracket_members bm JOIN users u ON u.user_id=bm.user_id AND u.group_id=bm.group_id
     WHERE bm.bracket_id=? ORDER BY u.display_name`, [bracketId]);
   return rows;
 }
@@ -57,7 +57,7 @@ export async function sendBracketInvitations(pool, bracketId, { deliver = delive
   try {
     const [rows] = await pool.execute(`SELECT bm.user_id AS userId,b.bracket_id AS bracketId,b.title,b.artist,b.start_at AS startAt,u.email
       FROM bracket_members bm JOIN brackets b ON b.bracket_id=bm.bracket_id
-      JOIN users u ON u.user_id=bm.user_id AND u.family_id=bm.family_id
+      JOIN users u ON u.user_id=bm.user_id AND u.group_id=bm.group_id
       WHERE bm.bracket_id=? AND b.status<>'draft' AND b.start_at IS NOT NULL
         AND bm.invitation_status='pending' AND bm.invitation_sent_at IS NULL`, [bracketId]);
     for (const row of rows) {

@@ -3,7 +3,7 @@
 <section class="login-screen" *ngIf="authState() === 'signedOut'">
   <form class="login-card" (ngSubmit)="submitAuth()">
     <span class="brand-mark login-mark"><span></span><span></span><span></span><span></span></span>
-    <div class="eyebrow">THE FAMILY MUSIC BRACKET</div>
+    <div class="eyebrow">THE GROUP MUSIC BRACKET</div>
     <h1>{{ authMode === 'forgot' ? 'Forgot your password?' : authMode === 'reset' ? 'Choose a password' : authMode === 'login' ? 'Welcome back.' : 'Set up your password' }}</h1>
     <p class="login-subtitle">{{ authMode === 'forgot' ? 'Enter your account email to request a reset link.' : authMode === 'reset' ? 'Enter and confirm the password you’ll use to sign in.' : authMode === 'login' ? 'Sign in to continue to Song Showdown.' : 'Use the email address that received your bracket invitation.' }}</p>
     <ng-container *ngIf="authMode !== 'reset'">
@@ -70,7 +70,7 @@
         <ng-container *ngIf="canManageBrackets()">
           <div class="side-label admin-nav-label">MANAGE</div>
           <button class="bracket-link" [class.active]="activePage === 'brackets'" routerLink="/manage/brackets" (click)="showBracketsList()"><span class="bracket-icon">▦</span><span>Brackets</span></button>
-          <button *ngIf="isAdmin()" class="bracket-link" [class.active]="activePage === 'familyMembers'" routerLink="/manage/family-members"><span class="bracket-icon">♙</span><span>Family members</span></button>
+          <button *ngIf="isAdmin()" class="bracket-link" [class.active]="activePage === 'users'" routerLink="/manage/users"><span class="bracket-icon">♙</span><span>Users</span></button>
           <button *ngIf="isAdmin()" class="bracket-link" [class.active]="activePage === 'songs'" routerLink="/manage/songs"><span class="bracket-icon">♫</span><span>Songs</span></button>
           <button *ngIf="isAdmin()" class="bracket-link" [class.active]="activePage === 'playlists'" routerLink="/manage/playlists"><span class="bracket-icon">▤</span><span>Playlists</span></button>
         </ng-container>

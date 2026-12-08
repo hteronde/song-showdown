@@ -20,9 +20,9 @@ test('session revision detects schedule and result changes',()=>{
  assert.notEqual(revision,sessionRevision(sessions.map((session,i)=>i?{...session,closesAt:null}:session)));
  assert.notEqual(revision,sessionRevision(sessions.map((session,i)=>i?{...session,decidedCount:1}:session)));
 });
-test('session updates enforce family access before writing',async()=>{
+test('session updates enforce group access before writing',async()=>{
  const calls=[];const c={async execute(sql,args){calls.push({sql,args});return [[]];}};
- await assert.rejects(saveManagedSessions(c,4,9,{sessions:dates,revision:'x'}),{status:404});assert.equal(calls.length,1);assert.deepEqual(calls[0].args,[4,9]);assert.match(calls[0].sql,/family_id=\?/);
+ await assert.rejects(saveManagedSessions(c,4,9,{sessions:dates,revision:'x'}),{status:404});assert.equal(calls.length,1);assert.deepEqual(calls[0].args,[4,9]);assert.match(calls[0].sql,/group_id=\?/);
 });
 
 test('unchanged finale dates do not block editing another session after early completion',()=>{

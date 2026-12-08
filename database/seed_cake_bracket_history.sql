@@ -33,11 +33,11 @@ INSERT INTO cake_song_seed (seed_number, title, album, release_year, youtube_url
   (15, 'Comanche', 'Motorcade of Generosity', 1994, 'https://www.youtube.com/watch?v=Fxm-EUh1ueU'),
   (16, 'Let Me Go', 'Prolonging the Magic', 1998, 'https://www.youtube.com/watch?v=ClIV5paa1pg');
 
-SET @cake_family_id = (
-  SELECT family_id FROM families WHERE name = 'Morgan' ORDER BY family_id LIMIT 1
+SET @cake_group_id = (
+  SELECT group_id FROM user_groups WHERE name = 'Morgan' ORDER BY group_id LIMIT 1
 );
 SET @cake_owner_id = (
-  SELECT user_id FROM users WHERE family_id = @cake_family_id ORDER BY user_id LIMIT 1
+  SELECT user_id FROM users WHERE group_id = @cake_group_id ORDER BY user_id LIMIT 1
 );
 
 INSERT INTO songs (artist, title)
@@ -57,18 +57,18 @@ SET existing.album = seed.album,
     existing.youtube_url = seed.youtube_url
 WHERE existing.artist = 'Cake';
 
-INSERT INTO brackets (family_id, created_by_user_id, title, artist, status, completed_at)
-SELECT @cake_family_id, @cake_owner_id, 'Cake Bracket', 'Cake', 'complete', CURRENT_TIMESTAMP
-WHERE @cake_family_id IS NOT NULL
+INSERT INTO brackets (group_id, created_by_user_id, title, artist, status, completed_at)
+SELECT @cake_group_id, @cake_owner_id, 'Cake Bracket', 'Cake', 'complete', CURRENT_TIMESTAMP
+WHERE @cake_group_id IS NOT NULL
   AND @cake_owner_id IS NOT NULL
   AND NOT EXISTS (
     SELECT 1 FROM brackets
-    WHERE family_id = @cake_family_id AND title = 'Cake Bracket' AND artist = 'Cake'
+    WHERE group_id = @cake_group_id AND title = 'Cake Bracket' AND artist = 'Cake'
   );
 
 SET @cake_bracket_id = (
   SELECT bracket_id FROM brackets
-  WHERE family_id = @cake_family_id AND title = 'Cake Bracket' AND artist = 'Cake'
+  WHERE group_id = @cake_group_id AND title = 'Cake Bracket' AND artist = 'Cake'
   ORDER BY bracket_id LIMIT 1
 );
 

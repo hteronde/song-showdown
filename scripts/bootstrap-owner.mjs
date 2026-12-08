@@ -1,9 +1,9 @@
 import mysql from 'mysql2/promise';
 import { bootstrapOwner } from '../server/bootstrap-owner.mjs';
 
-const [familyId, email, displayName] = process.argv.slice(2);
-if (!familyId || !email || !displayName) {
-  console.error('Usage: node --env-file-if-exists=.env scripts/bootstrap-owner.mjs FAMILY_ID EMAIL "Display name"');
+const [groupId, email, displayName] = process.argv.slice(2);
+if (!groupId || !email || !displayName) {
+  console.error('Usage: node --env-file-if-exists=.env scripts/bootstrap-owner.mjs GROUP_ID EMAIL "Display name"');
   process.exit(1);
 }
 const connection = await mysql.createConnection({
@@ -12,7 +12,7 @@ const connection = await mysql.createConnection({
 });
 try {
   await connection.beginTransaction();
-  const owner = await bootstrapOwner(connection, { familyId: Number(familyId), email, displayName, appUrl: process.env.APP_URL || 'http://localhost:4200' });
+  const owner = await bootstrapOwner(connection, { groupId: Number(groupId), email, displayName, appUrl: process.env.APP_URL || 'http://localhost:4200' });
   await connection.commit();
   console.log(`First owner created. Privately deliver this single-use setup link to the owner (expires in 30 minutes):\n${owner.link}`);
 } catch (error) {
