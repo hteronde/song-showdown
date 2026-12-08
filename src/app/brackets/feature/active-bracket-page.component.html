@@ -71,12 +71,18 @@
     <p class="bracket-visibility-note">{{ isComplete ? 'View every round, matchup, and recorded result from the completed bracket.' : isAdmin ? 'Admin view includes every round and matchup. Click any matchup to view its details. Participant votes can be edited in the current or immediately previous round. Undecided slots show which matchup will supply the winner.' : finaleModeActive ? 'Follow each matchup as the admin records the show-of-hands results. The bracket updates automatically.' : bracketData.bracket.showFullFirstRound ? 'All first-round matchups are visible. Voting opens on the usual schedule.' : 'View every round and matchup. First-round songs stay TBD until their voting session opens.' }}</p>
     <p class="bracket-visibility-note" *ngIf="bracketData.bracket.randomizationMode === 'each_round'">Each round gets a new draw after all preceding winners are known. Lines connect bracket positions. Songs advance according to the new draw.</p>
     <label class="bracket-round-filter">Show from round
-      <select [(ngModel)]="firstVisibleRound" [ngModelOptions]="{standalone:true}"><option *ngFor="let round of revealedRounds; trackBy: trackRound" [ngValue]="round.roundNumber">{{ round.roundNumber === 1 ? 'All rounds' : round.roundName }}</option></select>
+      <select [(ngModel)]="firstVisibleRound" [ngModelOptions]="{standalone:true}">
+        @for (round of revealedRounds; track round.roundNumber) {
+          @if (!$last || $first) {
+            <option [ngValue]="round.roundNumber">{{ round.roundNumber === 1 ? 'All rounds' : round.roundName }}</option>
+          }
+        }
+      </select>
     </label>
     <ng-container *ngIf="bracketColumns as columns">
       @let nextFinale = nextFinaleMatchupId;
       <div #bracketViewport [class.bracket-scroll]="bracketOverflows" (scroll)="syncBracketScroll(bracketViewport, bracketScrollControl)">
-        <div #bracketBoard class="revealed-bracket full-tournament-bracket" [style.--bracket-round-count]="columns.length" [style.--bracket-row-count]="columns[0]?.matchups?.length || 1" *ngIf="revealedRounds.length">
+        <div #bracketBoard class="revealed-bracket full-tournament-bracket" [class.late-round-bracket]="firstVisibleRound > 1 && columns.length <= 5" [class.final-four-bracket]="firstVisibleRound > 1 && columns.length === 3" [style.--bracket-round-count]="columns.length" [style.--bracket-row-count]="columns[0]?.matchups?.length || 1" *ngIf="revealedRounds.length">
           <div [appBracketConnectors]="connectorMatches"></div>
           <section class="revealed-round" [class.championship-round]="columnIndex === (columns.length - 1) / 2" *ngFor="let round of columns; let columnIndex = index; trackBy: trackBracketColumn">
             <h3>{{ columnIndex === (columns.length - 1) / 2 ? 'Championship' : round.roundName }}</h3>

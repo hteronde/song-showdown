@@ -115,6 +115,44 @@
   z-index: 1;
 }
 
+.late-round-bracket {
+  --column-min: 124px;
+  --column-gap: 12px;
+  padding-block: 20px 24px;
+}
+
+.final-four-bracket {
+  max-width: calc(3 * 360px + 2 * var(--column-gap) + 24px);
+  margin-inline: auto;
+}
+
+.late-round-bracket .revealed-round h3 {
+  height: 32px;
+  font-size: 12px;
+}
+
+.late-round-bracket .revealed-round-games {
+  grid-template-rows: repeat(var(--bracket-row-count), minmax(118px, auto));
+  row-gap: 10px;
+}
+
+.late-round-bracket .revealed-game {
+  min-height: 106px;
+  padding: 8px;
+  gap: 6px;
+}
+
+.late-round-bracket .revealed-team {
+  min-height: 32px;
+  padding: 5px 7px;
+  font-size: 13px;
+}
+
+.late-round-bracket .revealed-song-artist,
+.late-round-bracket .matchup-action {
+  font-size: 11px;
+}
+
 .revealed-song-label {
   min-width: 0;
 }
