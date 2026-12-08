@@ -5,9 +5,11 @@ import { Injectable } from '@angular/core';
 
 export interface VotingSong {
   albumCoverUrl: string | null;
+  boxColor?: string | null;
   entryId: number | null;
   title: string;
   album: string | null;
+  artist?: string | null;
   category?: string | null;
   year: number | null;
   seed: number | null;
@@ -62,7 +64,7 @@ export interface ActiveBracketVotingData {
   awaitingFinale: boolean;
   canViewBallots: boolean;
   ballotEditingRound: number | null;
-  bracket: { tiebreakerOption?: TiebreakerOption; showFullFirstRound?: boolean | number; automaticEmailsDisabled?:boolean; startAt?: string | null; bracketId: number; title: string; artist: string; logoUrl?: string | null; bracketYear: number | null; status: string; sessionDurationMinutes: number | null; finaleAt: string | null; finaleStartRound: number | null; finaleSessionStartRound?: number | null; finaleStatus?: string | null; pausedAt: string | null; randomizationMode: 'none' | 'round1' | 'each_round'; songCount: number };
+  bracket: { hasMultipleArtists?: boolean | number; tiebreakerOption?: TiebreakerOption; showFullFirstRound?: boolean | number; automaticEmailsDisabled?:boolean; startAt?: string | null; bracketId: number; title: string; artist: string; logoUrl?: string | null; bracketYear: number | null; status: string; sessionDurationMinutes: number | null; finaleAt: string | null; finaleStartRound: number | null; finaleSessionStartRound?: number | null; finaleStatus?: string | null; pausedAt: string | null; randomizationMode: 'none' | 'round1' | 'each_round'; songCount: number };
   finaleModeActive: boolean;
   currentWeekNumber: number | null;
   weeks: VotingWeek[];

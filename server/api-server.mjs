@@ -1,3 +1,4 @@
+import { loadBracketSongColors, loadBracketSongRoster } from './bracket-song-colors.mjs';
 import { searchYouTubeVideos, YouTubeSearchError } from './youtube-search.mjs';
 import { searchSpotifyTracks, SpotifySearchError } from './spotify-search.mjs';
 import {saveAutomaticEmailSetting,saveVotingReminderSetting,validateVotingReminderHours} from './bracket-email-settings.mjs';
@@ -930,7 +931,9 @@ const server = createServer(async (request, response) => {
                 ${effectiveBracketStatus} AS status,b.paused_at AS pausedAt,b.show_full_first_round AS showFullFirstRound,b.automatic_emails_disabled AS automaticEmailsDisabled,b.anonymous,b.seeding_size AS seedingSize,b.randomization_mode AS randomizationMode,DATE_FORMAT(b.finale_at,'%Y-%m-%d') AS finaleAt,b.finale_start_round AS finaleStartRound,${awaitingFinaleSql('b')} AS awaitingFinale,
                 (SELECT status FROM bracket_finale_sessions WHERE bracket_id=b.bracket_id) AS finaleStatus,
                 (SELECT start_round_number FROM bracket_finale_sessions WHERE bracket_id=b.bracket_id) AS finaleSessionStartRound,
-                (SELECT COUNT(*) FROM bracket_songs bs WHERE bs.bracket_id=b.bracket_id) AS songCount
+                (SELECT COUNT(*) FROM bracket_songs bs WHERE bs.bracket_id=b.bracket_id) AS songCount,
+                (SELECT COUNT(DISTINCT CAST(LOWER(NULLIF(TRIM(s.artist),'')) AS BINARY))>1
+                 FROM bracket_songs bs JOIN songs s ON s.song_id=bs.song_id WHERE bs.bracket_id=b.bracket_id) AS hasMultipleArtists
          FROM brackets b WHERE b.bracket_id=?`, [bracketId]);
       if (!bracketRows.length) { send(404, { error: 'Bracket not found.' }); return; }
 
@@ -975,9 +978,9 @@ const server = createServer(async (request, response) => {
                   THEN CONCAT('Winner of session ',feederWeekB.week_number,', matchup ',feederB.matchup_number) ELSE sb.title END AS bracketSongBTitle,
                 r.round_number AS roundNumber,r.name AS roundName,
                 m.matchup_id AS matchupId,m.matchup_number AS matchupNumber,m.next_matchup_id AS nextMatchupId,
-                a.bracket_song_id AS songAEntryId,CASE WHEN b.seeding_size IS NOT NULL THEN a.assigned_seed ELSE a.seed_number END AS songASeed,sa.title AS songATitle,
+                a.bracket_song_id AS songAEntryId,CASE WHEN b.seeding_size IS NOT NULL THEN a.assigned_seed ELSE a.seed_number END AS songASeed,sa.title AS songATitle,sa.artist AS songAArtist,
                 COALESCE(albumA.title,sa.album) AS songAAlbum,sa.category AS songACategory,CASE WHEN albumA.bracket_album_id IS NOT NULL THEN albumA.year ELSE sa.year END AS songAYear,sa.youtube_url AS songAYoutubeUrl,sa.spotify_url AS songASpotifyUrl,CASE WHEN albumA.bracket_album_id IS NOT NULL THEN albumA.album_cover_url ELSE sa.album_cover_url END AS songAAlbumCoverUrl,
-                c.bracket_song_id AS songBEntryId,CASE WHEN b.seeding_size IS NOT NULL THEN c.assigned_seed ELSE c.seed_number END AS songBSeed,sb.title AS songBTitle,
+                c.bracket_song_id AS songBEntryId,CASE WHEN b.seeding_size IS NOT NULL THEN c.assigned_seed ELSE c.seed_number END AS songBSeed,sb.title AS songBTitle,sb.artist AS songBArtist,
                 COALESCE(albumB.title,sb.album) AS songBAlbum,sb.category AS songBCategory,CASE WHEN albumB.bracket_album_id IS NOT NULL THEN albumB.year ELSE sb.year END AS songBYear,sb.youtube_url AS songBYoutubeUrl,sb.spotify_url AS songBSpotifyUrl,CASE WHEN albumB.bracket_album_id IS NOT NULL THEN albumB.album_cover_url ELSE sb.album_cover_url END AS songBAlbumCoverUrl,
                 m.winner_entry_id AS winnerEntryId,m.random_tiebreaker_vote_entry_id AS randomTiebreakerVoteEntryId,m.admin_tiebreaker_entry_id AS adminTieBreakEntryId,m.tiebreaker_override AS tieOverride,m.decided_tiebreaker AS tieBreakMethod,b.tiebreaker_option AS defaultTiePolicy,reported.votes_a AS reportedVoteCountA,reported.votes_b AS reportedVoteCountB,sw.title AS winnerTitle,
                 ownVote.selected_entry_id AS selectedEntryId,ownVote.comment
@@ -1019,6 +1022,7 @@ const server = createServer(async (request, response) => {
         ballotsByMatchup.set(Number(ballot.matchupId), ballots);
       }
 
+      const songColors = await loadBracketSongColors(pool,await loadBracketSongRoster(pool,bracketId));
       const revealedEntries=new Set(rows.filter(row=>Number(row.roundNumber)===1&&(revealAllSongs||!row.isUpcoming)).flatMap(row=>[Number(row.songAEntryId),Number(row.songBEntryId)]));
       const weeksByNumber = new Map();
       for (const row of rows) {
@@ -1047,8 +1051,8 @@ const server = createServer(async (request, response) => {
           reportedVoteCountB:row.reportedVoteCountB==null?null:Number(row.reportedVoteCountB),
           bracketSongATitle: row.bracketSongATitle,
           bracketSongBTitle: row.bracketSongBTitle,
-          songA: { entryId: Number(row.songAEntryId), title: row.songATitle, album: row.songAAlbum, category: row.songACategory, year: row.songAYear, seed: Number(row.songASeed), youtubeUrl: row.songAYoutubeUrl, spotifyUrl: row.songASpotifyUrl, albumCoverUrl: row.songAAlbumCoverUrl },
-          songB: { entryId: Number(row.songBEntryId), title: row.songBTitle, album: row.songBAlbum, category: row.songBCategory, year: row.songBYear, seed: Number(row.songBSeed), youtubeUrl: row.songBYoutubeUrl, spotifyUrl: row.songBSpotifyUrl, albumCoverUrl: row.songBAlbumCoverUrl },
+          songA: { entryId: Number(row.songAEntryId), boxColor: songColors.get(Number(row.songAEntryId)) ?? null, title: row.songATitle, artist: row.songAArtist?.trim() || null, album: row.songAAlbum, category: row.songACategory, year: row.songAYear, seed: Number(row.songASeed), youtubeUrl: row.songAYoutubeUrl, spotifyUrl: row.songASpotifyUrl, albumCoverUrl: row.songAAlbumCoverUrl },
+          songB: { entryId: Number(row.songBEntryId), boxColor: songColors.get(Number(row.songBEntryId)) ?? null, title: row.songBTitle, artist: row.songBArtist?.trim() || null, album: row.songBAlbum, category: row.songBCategory, year: row.songBYear, seed: Number(row.songBSeed), youtubeUrl: row.songBYoutubeUrl, spotifyUrl: row.songBSpotifyUrl, albumCoverUrl: row.songBAlbumCoverUrl },
           winnerEntryId: row.winnerEntryId === null ? null : Number(row.winnerEntryId),
           tieOverrideExplanation: matchupTieOverrideExplanation(row),
           tieExplanation: matchupTieExplanation(row, ballotsByMatchup.get(Number(row.matchupId)) ?? [], row.defaultTiePolicy,
@@ -1345,14 +1349,8 @@ const server = createServer(async (request, response) => {
       [bracketId]
     );
 
-    const [songRows] = await pool.execute(
-      `SELECT s.title, s.artist
-       FROM bracket_songs bs
-       JOIN songs s ON s.song_id = bs.song_id
-       WHERE bs.bracket_id = ?
-       ORDER BY bs.position, bs.bracket_song_id`,
-      [bracketId]
-    );
+    const songRows = await loadBracketSongRoster(pool,bracketId);
+    const songColors = await loadBracketSongColors(pool,songRows);
 
     const [[participantRows], [playlistRows], [sessionRows], [ballotRows]] = await Promise.all([
       pool.execute(
@@ -1399,6 +1397,7 @@ const server = createServer(async (request, response) => {
           matchupNumber: row.matchupNumber,
           songA: row.songAEntryId === null ? null : {
             entryId: row.songAEntryId,
+            boxColor: songColors.get(Number(row.songAEntryId)) ?? null,
             title: row.songATitle,
             artist: row.songAArtist,
             album: row.songAAlbum,
@@ -1412,6 +1411,7 @@ const server = createServer(async (request, response) => {
           },
           songB: row.songBEntryId === null ? null : {
             entryId: row.songBEntryId,
+            boxColor: songColors.get(Number(row.songBEntryId)) ?? null,
             title: row.songBTitle,
             artist: row.songBArtist,
             album: row.songBAlbum,

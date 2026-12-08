@@ -57,3 +57,16 @@
   .history-expand { flex-basis: 22px; align-self: stretch; }
   .sidebar-history-brackets { position: absolute; top: 0; inset-inline-start: calc(100% + 8px); width: min(225px, calc(100vw - 76px)); margin: 0; padding: 4px; border: 1px solid #e5e3db; border-radius: 5px; background: #fcfbf8; box-shadow: 0 8px 22px #24251e22; z-index: 1; }
 }
+
+.main-content.wide-bracket-layout {
+  --bracket-page-gutter: clamp(12px, 2vw, 28px);
+}
+
+.wide-bracket-layout > .topbar,
+.wide-bracket-layout .page-wrap {
+  padding-inline: var(--bracket-page-gutter);
+}
+
+.wide-bracket-layout .page-wrap {
+  max-width: none;
+}

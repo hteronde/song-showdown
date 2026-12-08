@@ -125,7 +125,22 @@ test('a failed stale poll is ignored after navigation',async()=>{
 });
 
 
-const votedData=(selectedEntryId=10,comment='Saved comment')=>({...data(1),canParticipateOnline:true,weeks:[{isCurrent:true,isReady:true,matchups:[{matchupId:11,selectedEntryId,comment,winnerEntryId:null}]}]});
+const votedData=(selectedEntryId=10,comment='Saved comment')=>({
+  ...data(1),
+  canParticipateOnline:true,
+  weeks:[{
+    isCurrent:true,
+    isReady:true,
+    matchups:[{
+      matchupId:11,
+      songA:{entryId:10},
+      songB:{entryId:20},
+      selectedEntryId,
+      comment,
+      winnerEntryId:null
+    }]
+  }]
+});
 const firstMatch=c=>c.data.weeks[0].matchups[0];
 async function loadedVotes(){const f=fixture();const load=f.component.load(1);f.requests[0].resolve(votedData());await load;return f;}
 async function pollVotes(f,selectedEntryId,comment){const poll=f.component.refresh();f.requests.at(-1).resolve(votedData(selectedEntryId,comment));await poll;}
@@ -171,13 +186,15 @@ test('successful submit updates a replaced matchup and releases submitted overri
   await pollVotes(f,10,'Later correction');
   assert.equal(c.songPick(firstMatch(c)),10);assert.equal(c.commentValue(firstMatch(c)),'Later correction');
 });
-test('submission uses a snapshot and keeps subsequent unsaved edits',async()=>{
+test('submission locks edits until the save finishes',async()=>{
   const f=await loadedVotes(),c=f.component,match=firstMatch(c);
   c.pick(match,20);editComment(c,match,'Submit this');const save=c.saveVote(match);
   c.pick(match,10);editComment(c,match,'Saved comment');
   f.saves[0].resolve();await save;
   assert.deepEqual(f.saves[0].args,[11,7,20,'Submit this']);
   assert.equal(match.selectedEntryId,20);assert.equal(match.comment,'Submit this');
+  assert.equal(c.songPick(match),20);assert.equal(c.commentValue(match),'Submit this');
+  c.pick(match,10);editComment(c,match,'Saved comment');
   assert.equal(c.songPick(match),10);assert.equal(c.commentValue(match),'Saved comment');
 });
 test('failed submissions retain genuine unsaved edits for retry',async()=>{

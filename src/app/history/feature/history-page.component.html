@@ -68,7 +68,7 @@
       @let columns = bracketColumns;
       @let nextFinale = nextFinaleMatchupId;
       <div #bracketViewport [class.bracket-scroll]="bracketOverflows" (scroll)="syncBracketScroll(bracketViewport, bracketScrollControl)">
-        <div #bracketBoard class="revealed-bracket full-tournament-bracket" [appBracketAlbumPalette]="bracketArtwork" [style.--bracket-round-count]="columns.length" [style.--bracket-row-count]="columns[0]?.matches?.length || 1">
+        <div #bracketBoard class="revealed-bracket full-tournament-bracket" [style.--bracket-round-count]="columns.length" [style.--bracket-row-count]="columns[0]?.matches?.length || 1">
           <div [appBracketConnectors]="connectorMatches"></div>
           <section class="revealed-round" [class.championship-round]="columnIndex === (columns.length - 1) / 2" *ngFor="let round of columns; let columnIndex = index; trackBy: trackBracketColumn">
             <h3>{{ columnIndex === (columns.length - 1) / 2 ? 'Championship' : round.name }}</h3>
@@ -76,10 +76,10 @@
               <button type="button" aria-haspopup="dialog" class="revealed-game history-match" *ngFor="let match of round.matches; trackBy: trackMatch"
                 [attr.data-matchup-id]="match.matchupId" [style.grid-row]="'span ' + visibleRoundSpan(round.roundNumber)"
                 [class.voting-open]="match.matchupId === nextFinale"
-                [attr.aria-label]="(match.matchupId === nextFinale ? 'Next finale matchup: ' : 'Matchup details: ') + match.left + ' versus ' + match.right + (match.winner ? '. Winner: ' + match.winner : '')"
+                [attr.aria-label]="(match.matchupId === nextFinale ? 'Next finale matchup: ' : 'Matchup details: ') + match.left + (hasMultipleArtists && match.leftArtist ? ' by ' + match.leftArtist : '') + ' versus ' + match.right + (hasMultipleArtists && match.rightArtist ? ' by ' + match.rightArtist : '') + (match.winner ? '. Winner: ' + match.winner : '')"
                 (click)="openHistoryVotes(match)">
-                <span class="revealed-team" [class.revealed-winner]="match.winnerEntryId !== null && match.winnerEntryId === match.leftEntryId" [appAlbumColors]="match.leftAlbumCoverUrl"><span [title]="match.left">{{ match.left }}</span><b *ngIf="match.winnerEntryId !== null && match.winnerEntryId === match.leftEntryId" aria-hidden="true">✓</b></span>
-                <span class="revealed-team" [class.revealed-winner]="match.winnerEntryId !== null && match.winnerEntryId === match.rightEntryId" [appAlbumColors]="match.rightAlbumCoverUrl"><span [title]="match.right">{{ match.right }}</span><b *ngIf="match.winnerEntryId !== null && match.winnerEntryId === match.rightEntryId" aria-hidden="true">✓</b></span>
+                <span class="revealed-team" [class.revealed-winner]="match.winnerEntryId !== null && match.winnerEntryId === match.leftEntryId" [appAlbumColors]="match.leftBoxColor"><span class="revealed-song-label"><span class="revealed-song-title" [title]="match.left">{{ match.left }}</span><small class="revealed-song-artist" *ngIf="hasMultipleArtists && match.leftArtist as artist" [title]="artist">{{ artist }}</small></span><b *ngIf="match.winnerEntryId !== null && match.winnerEntryId === match.leftEntryId" aria-hidden="true">✓</b></span>
+                <span class="revealed-team" [class.revealed-winner]="match.winnerEntryId !== null && match.winnerEntryId === match.rightEntryId" [appAlbumColors]="match.rightBoxColor"><span class="revealed-song-label"><span class="revealed-song-title" [title]="match.right">{{ match.right }}</span><small class="revealed-song-artist" *ngIf="hasMultipleArtists && match.rightArtist as artist" [title]="artist">{{ artist }}</small></span><b *ngIf="match.winnerEntryId !== null && match.winnerEntryId === match.rightEntryId" aria-hidden="true">✓</b></span>
                 <span class="matchup-action">Details ›</span>
               </button>
             </div>
@@ -116,6 +116,7 @@
       <section class="history-vote-song" [class.history-vote-winner]="match.winnerEntryId !== null && match.winnerEntryId === match.leftEntryId">
         <app-song-album-art [url]="match.leftAlbumCoverUrl" [title]="match.left"></app-song-album-art>
         <h3>{{ match.left }} <span *ngIf="match.winnerEntryId !== null && match.winnerEntryId === match.leftEntryId">✓</span></h3>
+        <p *ngIf="hasMultipleArtists && match.leftArtist as artist">{{ artist }}</p>
         <div class="listen-links" *ngIf="match.leftYoutubeUrl || match.leftSpotifyUrl">
           <span>LISTEN</span>
           <a *ngIf="match.leftYoutubeUrl" [href]="match.leftYoutubeUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Listen to ' + match.left + ' on YouTube (opens in a new tab)'">YouTube ↗</a>
@@ -129,6 +130,7 @@
       <section class="history-vote-song" [class.history-vote-winner]="match.winnerEntryId !== null && match.winnerEntryId === match.rightEntryId">
         <app-song-album-art [url]="match.rightAlbumCoverUrl" [title]="match.right"></app-song-album-art>
         <h3>{{ match.right }} <span *ngIf="match.winnerEntryId !== null && match.winnerEntryId === match.rightEntryId">✓</span></h3>
+        <p *ngIf="hasMultipleArtists && match.rightArtist as artist">{{ artist }}</p>
         <div class="listen-links" *ngIf="match.rightYoutubeUrl || match.rightSpotifyUrl">
           <span>LISTEN</span>
           <a *ngIf="match.rightYoutubeUrl" [href]="match.rightYoutubeUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Listen to ' + match.right + ' on YouTube (opens in a new tab)'">YouTube ↗</a>

@@ -356,3 +356,9 @@ CREATE TABLE IF NOT EXISTS session_email_deliveries (
   CONSTRAINT fk_session_email_week FOREIGN KEY (week_id,bracket_id) REFERENCES bracket_weeks(week_id,bracket_id) ON DELETE CASCADE,
   CONSTRAINT fk_session_email_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS album_cover_color_samples (
+  cover_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  colors JSON NOT NULL,
+  expires_at DATETIME(6) NULL
+);

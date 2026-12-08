@@ -9,6 +9,10 @@ export interface PastMatch {
   weekNumber: number;
   matchupNumber: number;
   left: string;
+  leftArtist: string | null;
+  leftBoxColor: string | null;
+  rightBoxColor: string | null;
+  rightArtist: string | null;
   leftAlbumCoverUrl: string | null;
   leftYoutubeUrl: string | null;
   leftSpotifyUrl: string | null;
@@ -83,8 +87,8 @@ export interface BracketHistoryResponse {
   nextMatchupId: number | null;
       weekNumber: number;
       matchupNumber: number;
-      songA: { title: string; entryId: number; artist?: string | null; album?: string | null; category?: string | null; albumCoverUrl: string | null; youtubeUrl: string | null; spotifyUrl: string | null } | null;
-      songB: { title: string; entryId: number; artist?: string | null; album?: string | null; category?: string | null; albumCoverUrl: string | null; youtubeUrl: string | null; spotifyUrl: string | null } | null;
+      songA: { title: string; entryId: number; boxColor?: string | null; artist?: string | null; album?: string | null; category?: string | null; albumCoverUrl: string | null; youtubeUrl: string | null; spotifyUrl: string | null } | null;
+      songB: { title: string; entryId: number; boxColor?: string | null; artist?: string | null; album?: string | null; category?: string | null; albumCoverUrl: string | null; youtubeUrl: string | null; spotifyUrl: string | null } | null;
       winner: { title: string; albumCoverUrl: string | null } | null;
       winnerEntryId: number | null;
   voteCountA?: number;

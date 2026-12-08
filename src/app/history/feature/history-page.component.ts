@@ -10,7 +10,7 @@ import { bracketRoundLabel, mirrorBracketRounds, positionalBracketLinks, scrollB
 import { apiErrorMessage } from '../../shared/data-access/api-client';
 import { BracketChampionComponent } from '../../brackets/ui/bracket-champion.component';
 import { BracketConnectorsDirective } from '../../brackets/ui/bracket-connectors.directive';
-import { AlbumColorsDirective, BracketAlbumPaletteDirective } from '../../brackets/ui/album-colors.directive';
+import { AlbumColorsDirective } from '../../brackets/ui/album-colors.directive';
 import { SongAlbumArtComponent } from '../../brackets/ui/song-album-art.component';
 import { AdminBallotEditorComponent } from '../../brackets/ui/admin-ballot-editor.component';
 import { CommonModule } from '@angular/common';
@@ -23,7 +23,7 @@ import { HistoryApiService } from '../data-access/history-api.service';
 @Component({
     selector: 'app-history-page',
     standalone: true,
-    imports: [VoteCommentTooltipComponent, BracketTiebreakerComponent, MatchupDialogDragDirective, RouterLink, BracketChampionComponent, BracketConnectorsDirective, CommonModule, FormsModule, AdminBallotEditorComponent, SongAlbumArtComponent, AlbumColorsDirective, BracketAlbumPaletteDirective, BracketAnalysisComponent, BracketViewToggleComponent],
+    imports: [VoteCommentTooltipComponent, BracketTiebreakerComponent, MatchupDialogDragDirective, RouterLink, BracketChampionComponent, BracketConnectorsDirective, CommonModule, FormsModule, AdminBallotEditorComponent, SongAlbumArtComponent, AlbumColorsDirective, BracketAnalysisComponent, BracketViewToggleComponent],
     templateUrl: './history-page.component.html',
     styleUrls: ['./history-page.component.css', '../../brackets/ui/bracket-layout.css', '../../brackets/ui/bracket-connectors.css']
 })
@@ -46,9 +46,6 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
     firstVisibleRound = 1;
     get visibleRounds(): PastRound[] { return this.historyRounds.filter(round => round.matches.length && round.roundNumber >= this.firstVisibleRound); }
     visibleRoundSpan(roundNumber: number): number { return 2 ** (roundNumber - (this.visibleRounds[0]?.roundNumber ?? 1)); }
-    get bracketArtwork(): Array<string | null> {
-        return this.historyRounds.flatMap(round => round.matches.flatMap(match => [match.leftAlbumCoverUrl, match.rightAlbumCoverUrl]));
-    }
     get bracketColumns(): PastRound[] {
         return mirrorBracketRounds(this.visibleRounds, round => round.matches, (round, matches) => ({...round, matches}));
     }
@@ -226,8 +223,8 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
             this.finaleParticipantIds = this.finaleOptions.session
                 ? this.finaleParticipants.map(person => person.userId)
                 : this.finaleOptions.participants.filter(user => user.selectedByDefault).map(user => user.userId);
+            this.hasMultipleArtists = payload.hasMultipleArtists === true;
             if (this.bracketView === 'analysis') {
-                this.hasMultipleArtists = payload.hasMultipleArtists === true;
                 const analysisRounds = payload.rounds.map(round => ({
                     name: bracketRoundLabel(round.name),
                     slotCount: round.matchups.length * 2,
@@ -250,6 +247,10 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
                     weekNumber: match.weekNumber,
                     matchupNumber: match.matchupNumber,
                     left: match.songA?.title ?? 'TBD',
+                    leftBoxColor: match.songA?.boxColor ?? null,
+                    rightBoxColor: match.songB?.boxColor ?? null,
+                    leftArtist: match.songA?.artist?.trim() || null,
+                    rightArtist: match.songB?.artist?.trim() || null,
                     leftAlbumCoverUrl: match.songA?.albumCoverUrl ?? null,
                     leftYoutubeUrl: match.songA?.youtubeUrl ?? null,
                     leftSpotifyUrl: match.songA?.spotifyUrl ?? null,

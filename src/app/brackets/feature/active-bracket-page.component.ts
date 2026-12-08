@@ -11,7 +11,7 @@ import { ApiError } from '../../shared/data-access/api-client';
 import { BracketRequests, VoteDrafts } from '../state/voting-state';
 import { BracketChampionComponent, BracketChampion } from '../ui/bracket-champion.component';
 import { BracketConnectorsDirective } from '../ui/bracket-connectors.directive';
-import { AlbumColorsDirective, BracketAlbumPaletteDirective } from '../ui/album-colors.directive';
+import { AlbumColorsDirective } from '../ui/album-colors.directive';
 import { SongAlbumArtComponent } from '../ui/song-album-art.component';
 import { AdminBallotEditorComponent } from '../ui/admin-ballot-editor.component';
 import { FormsModule } from '@angular/forms';
@@ -32,7 +32,7 @@ interface RevealedRound {
     }>;
 }
 @Component({
-    selector: 'app-active-bracket-page', standalone: true, imports: [VoteCommentTooltipComponent, BracketTiebreakerComponent, MatchupDialogDragDirective, SessionDateFieldsComponent, ResumeBracketDialogComponent, BracketEmailComposerComponent, RouterLink, FormsModule, BracketChampionComponent, BracketConnectorsDirective, CommonModule, AdminBallotEditorComponent, SongAlbumArtComponent, AlbumColorsDirective, BracketAlbumPaletteDirective],
+    selector: 'app-active-bracket-page', standalone: true, imports: [VoteCommentTooltipComponent, BracketTiebreakerComponent, MatchupDialogDragDirective, SessionDateFieldsComponent, ResumeBracketDialogComponent, BracketEmailComposerComponent, RouterLink, FormsModule, BracketChampionComponent, BracketConnectorsDirective, CommonModule, AdminBallotEditorComponent, SongAlbumArtComponent, AlbumColorsDirective],
     templateUrl: './active-bracket-page.component.html',
     styleUrls: ['./active-bracket-page.component.css', '../ui/bracket-layout.css', '../ui/bracket-connectors.css']
 })
@@ -139,6 +139,12 @@ export class ActiveBracketPageComponent implements OnInit, OnDestroy {
     canOpenMatchupDetails(match: VotingMatchup): boolean {
         return this.isAdmin || this.isComplete || match.winnerEntryId != null
             || (!match.drawPending && match.songA.entryId != null && match.songB.entryId != null);
+    }
+    matchupArtist(match: VotingMatchup, side: 'A' | 'B'): string | null {
+        if (!this.data?.bracket.hasMultipleArtists || match.drawPending) return null;
+        const song = side === 'A' ? match.songA : match.songB;
+        const visibleTitle = side === 'A' ? match.bracketSongATitle : match.bracketSongBTitle;
+        return song.entryId != null && song.title === visibleTitle ? song.artist ?? null : null;
     }
     openMatchupDetails(match: VotingMatchup): void {
         if (!this.canOpenMatchupDetails(match)) return;
@@ -385,12 +391,6 @@ export class ActiveBracketPageComponent implements OnInit, OnDestroy {
         });
         this.bracketResizeObserver.observe(board);
         this.bracketResizeObserver.observe(viewport);
-    }
-    get bracketArtwork(): Array<string | null> {
-        return (this.data?.weeks ?? []).flatMap(week => week.matchups.flatMap(match => [
-            match.bracketSongATitle === match.songA.title ? match.songA.albumCoverUrl : null,
-            match.bracketSongBTitle === match.songB.title ? match.songB.albumCoverUrl : null
-        ]));
     }
     get bracketColumns(): RevealedRound[] {
         return mirrorBracketRounds(this.visibleRounds, round => round.matchups, (round, matchups) => ({...round, matchups}));

@@ -8,6 +8,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { schemaStatements, disposableMysql } from './test-support/disposable-mysql.mjs';
 import { createApiServer } from './api-server.mjs';
+import { coverKey, loadCoverColors } from './cover-art-colors.mjs';
 import { sendBracketInvitations } from './bracket-invitations.mjs';
 import { hashPassword, verifyPassword } from './passwords.mjs';
 
@@ -105,6 +106,50 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       const [firstMatch]=history.body.rounds[0].matchups;
       assert.equal(firstMatch.songA.artist,'Test artist');
       assert.equal(firstMatch.songB.artist,'Cover artist');
+      const votingPage=await http(`${path}/voting`,{cookie:a.member.cookie});
+      assert.equal(votingPage.status,200);
+      assert.equal(Number(votingPage.body.bracket.hasMultipleArtists),1);
+      const [liveMatch]=votingPage.body.weeks[0].matchups;
+      assert.equal(liveMatch.songA.artist,'Test artist');
+      assert.equal(liveMatch.songB.artist,'Cover artist');
+    });
+
+    await t.test('bracket album shades agree across viewers and stay private on unresolved slots',async()=>{
+      const br=await bracket(a);
+      const covers=['https://example.test/first.png','https://example.test/second.png'];
+      const samples=[['#a02020','#123456'],['#a12020','#2233bb']];
+      for (const [index, url] of covers.entries()) {
+        await db.pool.execute('INSERT INTO album_cover_color_samples (cover_key,colors) VALUES (?,?)',
+          [coverKey(url),JSON.stringify(samples[index])]);
+      }
+      for (const [index, entry] of br.entries.entries()) {
+        const album=index<2?0:1;
+        await db.pool.execute('UPDATE songs s JOIN bracket_songs bs ON bs.song_id=s.song_id SET s.album=?,s.album_cover_url=? WHERE bs.bracket_song_id=?',
+          [album===0?'First album':'Second album',covers[album],entry]);
+      }
+      const path=`/api/brackets/${br.id}`;
+      const views=await Promise.all([a.owner,a.member].map(user=>http(`${path}/voting`,{cookie:user.cookie})));
+      assert.ok(views.every(view=>view.status===200));
+      const shade=match=>[match.songA.boxColor,match.songB.boxColor];
+      const [first,second]=views[1].body.weeks[0].matchups;
+      assert.deepEqual(views[0].body.weeks[0].matchups.map(shade),[shade(first),shade(second)]);
+      assert.equal(first.songA.boxColor,'#a02020');
+      assert.equal(first.songA.boxColor,first.songB.boxColor);
+      assert.equal(second.songA.boxColor,second.songB.boxColor);
+      assert.equal(second.songA.boxColor,'#2233bb');
+      assert.deepEqual(shade(views[1].body.weeks[1].matchups[0]),[null,null]);
+      const history=await http(path,{cookie:a.owner.cookie});
+      assert.deepEqual(history.body.rounds[0].matchups.map(shade),[shade(first),shade(second)]);
+    });
+
+    await t.test('unavailable private cover URLs are cached temporarily',async()=>{
+      const url='http://127.0.0.1/cover.png';
+      const views=await Promise.all([loadCoverColors(db.pool,[url]),loadCoverColors(db.pool,[url])]);
+      assert.ok(views.every(view=>view.has(url)));
+      assert.deepEqual(views.map(view=>view.get(url)),[[],[]]);
+      const [[row]]=await db.pool.execute(
+        'SELECT expires_at > NOW(6) AS retryLater FROM album_cover_color_samples WHERE cover_key=?',[coverKey(url)]);
+      assert.equal(row.retryLater,1);
     });
 
     await t.test('speed advances the faster side of an online tie using session opening time',async()=>{

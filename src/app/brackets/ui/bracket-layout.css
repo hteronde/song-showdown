@@ -115,7 +115,21 @@
   z-index: 1;
 }
 
-.full-tournament-bracket .revealed-team>span {
+.revealed-song-label {
+  min-width: 0;
+}
+
+.revealed-song-artist {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.full-tournament-bracket .revealed-song-title {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;

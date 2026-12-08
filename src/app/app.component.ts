@@ -110,6 +110,10 @@ export class AppComponent implements OnDestroy {
     return match ? Number(match[1]) : null;
   }
 
+  get usesWideBracketLayout(): boolean {
+    return this.activeBracketId !== null || /^\/history\/\d+(?:[/?#]|$)/.test(this.router.url);
+  }
+
   get pageTitle(): string {
     if (this.activeBracketId) return bracketDisplayName(this.userBrackets.find(bracket => bracket.bracketId === this.activeBracketId));
     return ({ home: 'Home', history: 'History', familyMembers: 'Family members', songs: 'Songs', playlists: 'Playlists', brackets: 'Brackets' } as const)[this.activePage];
