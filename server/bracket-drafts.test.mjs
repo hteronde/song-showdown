@@ -64,3 +64,11 @@ test('saving randomization before the draw only changes the preference',async()=
  await assert.rejects(save({status:'active',hasMatchups:1}),{status:409});
  await assert.rejects(save({status:'complete',hasMatchups:0}),{status:409});
 });
+
+test('draft voting reminders must fall within the configured session length',()=>{
+ const draft={artist:'Theme',sessionDurationMinutes:2880};
+ assert.equal(prepareBracketDraft({...draft,votingReminderHours:48}).settings.votingReminderHours,48);
+ assert.equal(prepareBracketDraft({...draft,votingReminderHours:null}).settings.votingReminderHours,null);
+ assert.throws(()=>prepareBracketDraft({...draft,votingReminderHours:49}),/between 1 and 48/);
+ assert.throws(()=>prepareBracketDraft({...draft,votingReminderHours:0}),/positive whole number/);
+});

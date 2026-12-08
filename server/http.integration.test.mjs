@@ -783,6 +783,41 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       const [[count]]=await db.pool.execute('SELECT COUNT(*) AS total FROM session_email_deliveries WHERE bracket_id=?',[br.id]);assert.equal(Number(count.total),0);
     });
 
+    await t.test('voting reminders wait for the configured time and reach only participants with votes left',async()=>{
+      const br=await bracket(a);
+      await db.pool.execute("UPDATE brackets SET voting_reminder_hours=12,start_at=DATE_SUB(NOW(6),INTERVAL 25 HOUR) WHERE bracket_id=?",[br.id]);
+      await db.pool.execute(`UPDATE bracket_weeks SET opens_at=DATE_SUB(NOW(6),INTERVAL 24 HOUR),
+        closes_at=TIMESTAMPADD(HOUR,48,DATE_SUB(NOW(6),INTERVAL 24 HOUR)) WHERE week_id=?`,[br.weeks[0]]);
+      for(const [user,index] of [[a.owner,0],[a.owner,1],[a.member,0]]) {
+        await db.pool.execute('INSERT INTO votes (bracket_id,matchup_id,user_id,selected_entry_id,submitted_at) VALUES (?,?,?,?,NOW(6))',
+          [br.id,br.matches[index],user.id,br.entries[index*2]]);
+      }
+      const env={SESSION_EMAILS_ENABLED:'true',RESEND_API_KEY:'test',EMAIL_FROM:'sender@example.com',APP_URL:'https://example.com'};
+      const reminders=[];
+      const deliver=async message=>{if(message.subject.includes('Voting reminder')) reminders.push(message);};
+      const run=()=>processSessionEmails(db.pool,{env,deliver});
+      await run();
+      assert.equal(reminders.length,0,'voting closes in more than 12 hours');
+      await db.pool.execute('UPDATE brackets SET voting_reminder_hours=36,paused_at=NOW(6) WHERE bracket_id=?',[br.id]);
+      await run();
+      assert.equal(reminders.length,0,'paused brackets send no reminder');
+      await db.pool.execute('UPDATE brackets SET paused_at=NULL WHERE bracket_id=?',[br.id]);
+      await db.pool.execute('UPDATE bracket_weeks SET closes_at=TIMESTAMPADD(HOUR,47,opens_at) WHERE week_id=?',[br.weeks[0]]);
+      await run();
+      assert.equal(reminders.length,0,'a 47-hour session sends no reminder');
+      await db.pool.execute('UPDATE bracket_weeks SET closes_at=TIMESTAMPADD(HOUR,48,opens_at) WHERE week_id=?',[br.weeks[0]]);
+      await db.pool.execute('UPDATE brackets SET voting_reminder_hours=49 WHERE bracket_id=?',[br.id]);
+      await run();
+      assert.equal(reminders.length,0,'a reminder outside the voting window is not sent');
+      await db.pool.execute('UPDATE brackets SET voting_reminder_hours=36 WHERE bracket_id=?',[br.id]);
+      await Promise.all([run(),run()]);
+      assert.equal(reminders.length,1);
+      assert.equal(reminders[0].to,a.member.email);
+      assert.match(reminders[0].text,/remaining picks/);
+      await run();
+      assert.equal(reminders.length,1,'an already delivered reminder is not sent twice');
+    });
+
     await t.test('a bracket can be drafted, published, and edited with an optional title',async()=>{
       const cookie=a.owner.cookie;
       const draft=await http('/api/admin/brackets/draft',{cookie,method:'POST',body:{artist:'Theme-only bracket'}});
@@ -801,12 +836,13 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
     });
 
     await t.test('automatic email preference survives draft, publishing, and live edits',async()=>{
-      const draft=await http('/api/admin/brackets/draft',{cookie:a.owner.cookie,method:'POST',body:{title:'Email preference',artist:'Test',automaticEmailsDisabled:true}});
+      const draft=await http('/api/admin/brackets/draft',{cookie:a.owner.cookie,method:'POST',body:{title:'Email preference',artist:'Test',automaticEmailsDisabled:true,votingReminderHours:24}});
       assert.equal(draft.status,201);
       const id=draft.body.bracketId,path=`/api/admin/brackets/${id}`;
       assert.equal((await http(path,{cookie:a.owner.cookie})).body.bracket.automaticEmailsDisabled,true);
-      const published=await http(path,{cookie:a.owner.cookie,method:'PUT',body:{title:'Email preference',artist:'Test',songCount:4,songList:'Mail A\nMail B\nMail C\nMail D',participantIds:[a.owner.id,a.member.id],participantRoles:{[a.owner.id]:'commissioner'},startAt:new Date(Date.now()-3600000).toISOString(),songsPerSession:2,sessionDurationMinutes:null,tiebreakerOption:'random',automaticEmailsDisabled:true}});
+      const published=await http(path,{cookie:a.owner.cookie,method:'PUT',body:{title:'Email preference',artist:'Test',songCount:4,songList:'Mail A\nMail B\nMail C\nMail D',participantIds:[a.owner.id,a.member.id],participantRoles:{[a.owner.id]:'commissioner'},startAt:new Date(Date.now()-3600000).toISOString(),songsPerSession:2,sessionDurationMinutes:null,tiebreakerOption:'random',automaticEmailsDisabled:true,votingReminderHours:24}});
       assert.equal(published.status,200);
+      assert.equal((await http(path,{cookie:a.owner.cookie})).body.bracket.votingReminderHours,24);
       const stored=(await http(path,{cookie:a.owner.cookie})).body.bracket;
       assert.equal(stored.automaticEmailsDisabled,true);
       const edited=await http(path,{cookie:a.owner.cookie,method:'PUT',body:{...stored,anonymous:!!stored.anonymous,automaticEmailsDisabled:false}});

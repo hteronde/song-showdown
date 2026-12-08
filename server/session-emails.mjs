@@ -12,6 +12,11 @@ export function sessionEmail(row,appUrl) {
   const session=`Session ${row.weekNumber} (${row.roundName})`;
   const link=new URL(`/brackets/${row.bracketId}`,appUrl).href;
   const deadline=row.closesAt ? new Intl.DateTimeFormat('en-US',{dateStyle:'full',timeStyle:'short',timeZone:'America/Chicago'}).format(new Date(row.closesAt)) : null;
+  if(row.eventType==='reminder') {
+    const bracket=row.title?.trim() || row.artist;
+    return {to:row.email,subject:`${bracket}: Voting reminder for Session ${row.weekNumber}`,
+      text:`You still have votes to cast in ${session} of ${bracket}. Please submit your remaining picks before ${deadline} (Central time / America/Chicago).\n\nOpen the bracket to vote:\n${link}`};
+  }
   // Finale Date is a calendar date, not an instant; keep it on the selected day.
   const finaleDate=row.finaleDate ? new Intl.DateTimeFormat('en-US',{dateStyle:'full',timeZone:'UTC'}).format(new Date(`${row.finaleDate}T12:00:00Z`)) : null;
   const lastOnlineEnd=row.eventType==='end' && Boolean(Number(row.isLastOnlineSession));
@@ -47,6 +52,20 @@ const eligible=`b.automatic_emails_disabled=FALSE AND bm.invitation_status='acce
   AND ${priorSessionsReadySql('b','w')} AND ${readyRoundSql('b','r')}
   AND EXISTS (SELECT 1 FROM matchups m WHERE m.bracket_id=b.bracket_id AND m.week_id=w.week_id)
   AND NOT EXISTS (SELECT 1 FROM matchups m JOIN matchups feeder ON feeder.bracket_id=m.bracket_id AND feeder.next_matchup_id=m.matchup_id WHERE m.week_id=w.week_id AND feeder.winner_entry_id IS NULL)`;
+const reminderAt='TIMESTAMPADD(HOUR,-CAST(b.voting_reminder_hours AS SIGNED),w.closes_at)';
+const reminderDue=`b.status='active' AND b.completed_at IS NULL
+  AND b.voting_reminder_hours IS NOT NULL AND w.closes_at>NOW(6)
+  AND w.closes_at>=TIMESTAMPADD(HOUR,48,w.opens_at)
+  AND ${reminderAt}>=w.opens_at AND ${reminderAt}<=NOW(6)
+  AND NOT EXISTS (SELECT 1 FROM bracket_finale_sessions f WHERE f.bracket_id=b.bracket_id)
+  AND EXISTS (
+    SELECT 1 FROM matchups m WHERE m.bracket_id=b.bracket_id AND m.week_id=w.week_id
+      AND m.winner_entry_id IS NULL AND m.song_a_entry_id IS NOT NULL AND m.song_b_entry_id IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM votes v WHERE v.bracket_id=m.bracket_id AND v.matchup_id=m.matchup_id AND v.user_id=u.user_id
+          AND v.submitted_at IS NOT NULL AND v.selected_entry_id IN (m.song_a_entry_id,m.song_b_entry_id)
+      )
+  )`;
 // Completion announcements include every accepted member, including finale-only participants.
 const championship=`SELECT m.winner_entry_id FROM matchups m
   JOIN bracket_rounds cr ON cr.bracket_id=m.bracket_id
@@ -60,6 +79,7 @@ const eligibleFor=type=>type==='winner'
   : eligible;
 const due=type=>type==='winner'
   ? 'b.completed_at>=GREATEST(settings.winner_enabled_at,COALESCE(b.automatic_emails_enabled_at,settings.winner_enabled_at)) AND b.completed_at<=NOW(6)'
+  : type==='reminder' ? reminderDue
   : type==='start'
   ? `b.status='active' AND b.completed_at IS NULL AND w.opens_at>=GREATEST(settings.enabled_at,COALESCE(b.automatic_emails_enabled_at,settings.enabled_at)) AND (w.closes_at IS NULL OR w.closes_at>NOW(6))
      AND NOT EXISTS (SELECT 1 FROM bracket_finale_sessions f WHERE f.bracket_id=b.bracket_id)
@@ -82,7 +102,7 @@ export async function processSessionEmails(pool,{env=process.env,deliver=deliver
   const summary={sent:0,failed:0};
   if(env.SESSION_EMAILS_ENABLED==='false' || (env.SESSION_EMAILS_ENABLED!=='true' && env.NODE_ENV!=='production') || !passwordEmailConfigured(env))return summary;
   // INSERT IGNORE plus a conditional lease makes overlapping workers safe.
-  for(const type of ['end','start','winner']) await updateQueue(pool,`INSERT IGNORE INTO session_email_deliveries (delivery_id,bracket_id,week_id,user_id,event_type)
+  for(const type of ['end','start','winner','reminder']) await updateQueue(pool,`INSERT IGNORE INTO session_email_deliveries (delivery_id,bracket_id,week_id,user_id,event_type)
     SELECT UUID(),b.bracket_id,w.week_id,u.user_id,? ${joins} WHERE ${eligibleFor(type)} AND ${due(type)}`,[type]);
   await updateQueue(pool,`UPDATE session_email_deliveries d
     JOIN bracket_weeks w ON w.week_id=d.week_id AND w.bracket_id=d.bracket_id
@@ -94,14 +114,18 @@ export async function processSessionEmails(pool,{env=process.env,deliver=deliver
       OR (d.event_type='start' AND w.opens_at<b.automatic_emails_enabled_at)
       OR (d.event_type='end' AND w.closes_at<b.automatic_emails_enabled_at) OR bm.user_id IS NULL OR bm.invitation_status<>'accepted' OR (d.event_type<>'winner' AND bm.non_finale_participant=FALSE)
       OR (d.event_type='winner' AND b.completed_at<b.automatic_emails_enabled_at)
-      OR (d.event_type='start' AND w.closes_at<=NOW(6)))`);
-  const [pending]=await pool.execute(`SELECT delivery_id AS id,event_type AS eventType FROM session_email_deliveries
-    WHERE (delivery_status='pending' AND (attempt_at IS NULL OR attempt_at<DATE_SUB(NOW(6),INTERVAL 1 MINUTE)))
-       OR (delivery_status='sending' AND attempt_at<DATE_SUB(NOW(6),INTERVAL 10 MINUTE))
-    ORDER BY created_at,event_type LIMIT 50`);
+      OR (d.event_type IN ('start','reminder') AND w.closes_at<=NOW(6)))`);
+  const [pending]=await pool.execute(`SELECT d.delivery_id AS id,d.event_type AS eventType FROM session_email_deliveries d
+    WHERE ((d.delivery_status='pending' AND (d.attempt_at IS NULL OR d.attempt_at<DATE_SUB(NOW(6),INTERVAL 1 MINUTE)))
+       OR (d.delivery_status='sending' AND d.attempt_at<DATE_SUB(NOW(6),INTERVAL 10 MINUTE)))
+      AND (d.event_type<>'reminder' OR EXISTS (
+        SELECT 1 ${joins} WHERE b.bracket_id=d.bracket_id AND w.week_id=d.week_id AND u.user_id=d.user_id
+          AND ${eligible} AND ${reminderDue}
+      ))
+    ORDER BY d.created_at,d.event_type LIMIT 50`);
   for(const job of pending) {
     const token=randomUUID();
-    const [claimed]=await pool.execute(`UPDATE session_email_deliveries SET delivery_status='sending',lease_token=?,attempt_at=NOW(6),attempts=attempts+1
+    const [claimed]=await updateQueue(pool,`UPDATE session_email_deliveries SET delivery_status='sending',lease_token=?,attempt_at=NOW(6),attempts=attempts+1
       WHERE delivery_id=? AND ((delivery_status='pending' AND (attempt_at IS NULL OR attempt_at<DATE_SUB(NOW(6),INTERVAL 1 MINUTE)))
       OR (delivery_status='sending' AND attempt_at<DATE_SUB(NOW(6),INTERVAL 10 MINUTE)))`,[token,job.id]);
     if(!claimed.affectedRows)continue;

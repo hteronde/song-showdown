@@ -1,6 +1,6 @@
 import { searchYouTubeVideos, YouTubeSearchError } from './youtube-search.mjs';
 import { searchSpotifyTracks, SpotifySearchError } from './spotify-search.mjs';
-import {saveAutomaticEmailSetting} from './bracket-email-settings.mjs';
+import {saveAutomaticEmailSetting,saveVotingReminderSetting,validateVotingReminderHours} from './bracket-email-settings.mjs';
 import {sendBracketEmail} from './bracket-email.mjs';
 import { processSessionEmails } from './session-emails.mjs';
 import { sendInvitationStatusEmails } from './invitation-status-email.mjs';
@@ -579,7 +579,7 @@ const server = createServer(async (request, response) => {
         const id = Number(url.pathname.split('/').at(-1));
         const [rows] = await pool.execute(
           `SELECT b.bracket_id AS bracketId,b.title,b.artist,b.logo_url AS logoUrl,b.draft_settings AS draftSettings,${effectiveBracketStatus} AS status,b.start_at AS startAt,b.paused_at AS pausedAt,
-                  b.songs_per_session AS songsPerSession,b.session_duration_minutes AS sessionDurationMinutes,b.tiebreaker_option AS tiebreakerOption,b.automatic_emails_disabled AS automaticEmailsDisabled,b.anonymous,b.seeding_size AS seedingSize,b.randomization_mode AS randomizationMode,DATE_FORMAT(b.finale_at,'%Y-%m-%d') AS finaleAt,b.finale_start_round AS finaleStartRound
+                  b.songs_per_session AS songsPerSession,b.session_duration_minutes AS sessionDurationMinutes,b.tiebreaker_option AS tiebreakerOption,b.automatic_emails_disabled AS automaticEmailsDisabled,b.voting_reminder_hours AS votingReminderHours,b.anonymous,b.seeding_size AS seedingSize,b.randomization_mode AS randomizationMode,DATE_FORMAT(b.finale_at,'%Y-%m-%d') AS finaleAt,b.finale_start_round AS finaleStartRound
            FROM brackets b WHERE b.bracket_id=? AND b.family_id=?`, [id,familyId]);
         if (!rows.length) { send(404, { error:'Bracket not found.' }); return; }
         const [[songs],[members],[rounds]] = await Promise.all([
@@ -606,6 +606,7 @@ const server = createServer(async (request, response) => {
         let id = isUpdate ? Number(url.pathname.split('/').at(-1)) : null;
         if(id && input.songs) input.songs=await resolveSongAlbums(pool,id,input.songs);
         const allowedCounts = [4,8,16,32,64,128], count=Number(input.songCount), sessionSize=Number(input.songsPerSession), duration=input.sessionDurationMinutes===null?null:Number(input.sessionDurationMinutes);
+        validateVotingReminderHours(input.votingReminderHours,duration);
         const finalePlan=parseFinalePlan(input,count,input.startAt);
         let seedingSize;
         try { seedingSize = input.seedingSize === undefined ? undefined : parseSeedingSize(input.seedingSize,count); } catch(error) {send(400,{error:error.message});return;}
@@ -629,6 +630,7 @@ const server = createServer(async (request, response) => {
           if (id) {
             const [exists]=await connection.execute('SELECT * FROM brackets WHERE bracket_id=? AND family_id=? FOR UPDATE',[id,familyId]);
             if (!exists.length) { await connection.rollback(); send(404,{error:'Bracket not found.'}); return; }
+            if (input.votingReminderHours===undefined) validateVotingReminderHours(exists[0].voting_reminder_hours,duration);
             if(input.sessionSchedule!==undefined) {
               const current=await getManagedSessions(connection,id,familyId,true);
               if(current.sessions.length && input.sessionScheduleRevision!==current.revision) {await connection.rollback();send(409,{error:'Session dates or results changed while this form was open. Close and reopen the bracket form before saving.'});return;}
@@ -645,6 +647,7 @@ const server = createServer(async (request, response) => {
               else if(seedError)throw seedError;
               await applyLiveBracketEdit(connection,exists[0],existingEntries,liveInput,seeds);
               await saveAutomaticEmailSetting(connection,id,input.automaticEmailsDisabled);
+              await saveVotingReminderSetting(connection,id,input.votingReminderHours);
               if (input.logoUrl !== undefined) await connection.execute('UPDATE brackets SET logo_url=? WHERE bracket_id=?',[logoUrl,id]);
               await connection.execute("UPDATE brackets SET status=CASE WHEN status='draft' THEN 'active' ELSE status END,draft_settings=NULL WHERE bracket_id=?",[id]);
               await applySubmittedSessionSchedule(connection,id,familyId,input.sessionSchedule,{allowCompleted:authenticatedUser.user_role==='super'});
@@ -675,6 +678,7 @@ const server = createServer(async (request, response) => {
             id=res.insertId;
           }
           await saveAutomaticEmailSetting(connection,id,input.automaticEmailsDisabled);
+          await saveVotingReminderSetting(connection,id,input.votingReminderHours);
           await connection.execute('UPDATE brackets SET seeding_size=?,draft_settings=NULL WHERE bracket_id=?',[seedingSize??null,id]);
           if (input.logoUrl !== undefined) await connection.execute('UPDATE brackets SET logo_url=? WHERE bracket_id=?',[logoUrl,id]);
           if(finalePlan!==undefined) await connection.execute('UPDATE brackets SET finale_at=?,finale_start_round=? WHERE bracket_id=?',[finalePlan.finaleAt,finalePlan.finaleStartRound,id]);

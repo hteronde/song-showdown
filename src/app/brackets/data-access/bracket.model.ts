@@ -13,6 +13,7 @@ export interface BracketRecord {
   finaleAt?: string | null;
   finaleStartRound?: number | null;
   automaticEmailsDisabled?: boolean;
+  votingReminderHours?: number | null;
   anonymous?: boolean;
   randomizationMode?: RandomizationMode;
   seedingSize?: number | null;
@@ -54,6 +55,7 @@ export interface BracketInput {
   finaleAt?: string | null;
   finaleStartRound?: number | null;
   automaticEmailsDisabled?: boolean;
+  votingReminderHours?: number | null;
   anonymous?: boolean;
   randomizationMode?: RandomizationMode;
   seedingSize?: number | null;
