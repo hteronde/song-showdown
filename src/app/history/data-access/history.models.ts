@@ -62,6 +62,7 @@ export interface BracketHistoryListResponse {
 
 export interface BracketHistoryResponse {
   canManage?:boolean;
+  canChat?:boolean;
   canViewBallots: boolean;
   ballotEditingRound: number | null;
   bracket: BracketHistoryInfo;

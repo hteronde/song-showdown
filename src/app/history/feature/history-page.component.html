@@ -47,6 +47,7 @@
       <button class="finale-action" [disabled]="finaleSaving || !finaleParticipantIds.length" (click)="beginFinale()">{{ finaleSaving ? 'Starting…' : 'Start finale mode' }}</button>
     </section>
     <div class="finale-notice" *ngIf="finaleNotice">{{ finaleNotice }}</div>
+    <app-bracket-chat *ngIf="bracketView === 'bracket' && canChat && selectedBracket as chatBracket" [bracketId]="chatBracket.bracketId" [bracketName]="bracketDisplayName(chatBracket)"></app-bracket-chat>
     <app-bracket-champion [bracketId]="selectedBracket?.bracketId || 0" [champion]="bracketChampion" [celebrate]="celebrateChampion"></app-bracket-champion>
     <div class="notice-bar" *ngIf="!bracketChampion && selectedBracket"><span class="notice-icon">◉</span><span>The database does not have a championship winner recorded yet.</span></div>
     <section class="playlist-section" *ngIf="bracketPlaylists.length && !finaleSetupOpen && !finaleSessionActive && !finaleSessionPaused" aria-label="Bracket playlists">

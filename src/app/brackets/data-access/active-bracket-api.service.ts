@@ -56,6 +56,7 @@ export interface VotingWeek {
 
 export interface ActiveBracketVotingData {
   canManage?:boolean;
+  canChat?:boolean;
   isCommissioner?:boolean;
   canParticipateOnline?: boolean;
   isUpcoming?: boolean;

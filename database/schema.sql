@@ -362,3 +362,26 @@ CREATE TABLE IF NOT EXISTS album_cover_color_samples (
   colors JSON NOT NULL,
   expires_at DATETIME(6) NULL
 );
+
+CREATE TABLE IF NOT EXISTS bracket_chat_messages (
+  message_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  bracket_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  client_message_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  body VARCHAR(2000) NOT NULL,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (message_id),
+  KEY ix_bracket_chat_timeline (bracket_id, message_id),
+  UNIQUE KEY uq_bracket_chat_request (bracket_id, user_id, client_message_id),
+  CONSTRAINT fk_bracket_chat_bracket FOREIGN KEY (bracket_id) REFERENCES brackets (bracket_id) ON DELETE CASCADE,
+  CONSTRAINT fk_bracket_chat_author FOREIGN KEY (user_id) REFERENCES users (user_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS bracket_chat_reads (
+  bracket_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  last_read_message_id BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (bracket_id, user_id),
+  CONSTRAINT fk_bracket_chat_reads_bracket FOREIGN KEY (bracket_id) REFERENCES brackets (bracket_id) ON DELETE CASCADE,
+  CONSTRAINT fk_bracket_chat_reads_user FOREIGN KEY (user_id) REFERENCES users (user_id)
+) ENGINE=InnoDB;

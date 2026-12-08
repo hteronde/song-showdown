@@ -14,6 +14,7 @@
         </li>
       </ul>
     </section>
+    <app-bracket-chat *ngIf="bracketData.canChat" [bracketId]="bracketData.bracket.bracketId" [bracketName]="bracketDisplayName(bracketData.bracket)"></app-bracket-chat>
     <section class="upcoming-invitations" *ngIf="bracketData.invitationStatuses as invitations" aria-labelledby="upcoming-invitations-title">
       <h2 id="upcoming-invitations-title">Participant invitations</h2>
       @let tally = invitationTally;
@@ -61,6 +62,7 @@
   <div class="admin-finale-entry" *ngIf="isAdmin"><a [routerLink]="['/manage/brackets', bracketData.bracket.bracketId, 'edit']">Edit bracket ↗</a><button type="button" *ngIf="canAdvanceWeek" (click)="openAdvanceWeek()">Advance session</button><button type="button" *ngIf="bracketData.bracket.status === 'active'" (click)="togglePaused()" [disabled]="pauseSaving">{{ pauseSaving ? 'Saving…' : paused ? 'Resume bracket' : 'Pause bracket' }}</button><button type="button" *ngIf="!isComplete" (click)="enterFinaleMode()" [disabled]="paused">{{ finaleModeActive ? 'Manage Finale Mode ↗' : 'Enter Finale Mode ↗' }}</button><button type="button" (click)="openWriteEmail()">Write email</button></div>
 
   <div class="notice-bar" *ngIf="sessionPlaylists.length && !isComplete"><span class="notice-icon">♫</span><span>Listen along: <ng-container *ngFor="let playlist of sessionPlaylists; let last=last"><a [href]="playlist.playlistUrl" target="_blank" rel="noopener noreferrer">{{ playlist.playlistName }} ↗</a><span *ngIf="!last"> · </span></ng-container></span></div>
+  <app-bracket-chat *ngIf="bracketData.canChat" [bracketId]="bracketData.bracket.bracketId" [bracketName]="bracketDisplayName(bracketData.bracket)"></app-bracket-chat>
   <app-bracket-champion [bracketId]="bracketData.bracket.bracketId" [champion]="champion"></app-bracket-champion>
   <section class="week-section">
     <div class="section-heading"><div><div class="eyebrow small-eyebrow">THE TOURNAMENT SO FAR</div><h2>The full bracket.</h2></div><app-bracket-tiebreaker *ngIf="isComplete" [method]="bracketData.bracket.tiebreakerOption"></app-bracket-tiebreaker></div>

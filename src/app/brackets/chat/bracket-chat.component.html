@@ -1,0 +1,41 @@
+<details #chat class="bracket-chat" [open]="open" (toggle)="toggle(chat.open)">
+  <summary [title]="bracketName + ' chat'" [attr.aria-label]="bracketName + ' chat' + (hasUnread ? ', ' + unreadCount + (unreadCount === 1 ? ' unread message' : ' unread messages') : '')">
+    <span class="chat-dock-icon" aria-hidden="true">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" focusable="false">
+        <path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-6 4V7a3 3 0 0 1 3-3Z" />
+      </svg>
+    </span>
+    <span class="chat-dock-title"><span class="chat-dock-name">{{ bracketName }}</span> chat</span>
+    <span *ngIf="hasUnread" class="chat-dock-unread" aria-hidden="true">{{ unreadCount }}</span>
+    <span class="chat-dock-chevron" aria-hidden="true"></span>
+  </summary>
+  <div class="chat-panel">
+    <button *ngIf="hasOlder" class="older-messages" type="button" [disabled]="loadingOlder" (click)="loadOlder()">
+      {{ loadingOlder ? 'Loading…' : 'Load older messages' }}
+    </button>
+    <p class="chat-error" *ngIf="loadError" role="alert">{{ loadError }}</p>
+    <div #timeline class="chat-timeline" role="log" aria-label="Bracket messages" tabindex="0" (scroll)="markVisibleMessagesRead()">
+      <p class="chat-empty" *ngIf="!loaded && !loadError">Loading messages…</p>
+      <p class="chat-empty" *ngIf="loaded && !messages.length">No messages yet.</p>
+      @for (message of messages; track message.messageId) {
+        <article class="chat-message" [class.own-message]="message.isOwn">
+          <div class="message-meta">
+            <strong>{{ message.authorName }}</strong>
+            <time [attr.datetime]="message.createdAt">{{ message.createdAt | date:'MMM d, h:mm a' }}</time>
+          </div>
+          <p>{{ message.body }}</p>
+        </article>
+      }
+    </div>
+
+    <form class="chat-composer" (ngSubmit)="send()">
+      <label for="bracket-message">Message bracket participants</label>
+      <textarea id="bracket-message" name="message" [(ngModel)]="draft" maxlength="2000" rows="2"
+        [disabled]="!loaded || sending"></textarea>
+      <p class="chat-error" *ngIf="sendError" role="alert">{{ sendError }}</p>
+      <button class="chat-send" type="submit" [disabled]="!loaded || sending || !draft.trim()">
+        {{ sending ? 'Sending…' : 'Send message' }}
+      </button>
+    </form>
+  </div>
+</details>

@@ -1,3 +1,4 @@
+import { BracketChatComponent } from '../../brackets/chat/bracket-chat.component';
 import { Store } from '@ngrx/store';
 import { HistoryActions } from '../../state/app.actions';
 import { selectHistory } from '../../state/app.selectors';
@@ -23,7 +24,7 @@ import { HistoryApiService } from '../data-access/history-api.service';
 @Component({
     selector: 'app-history-page',
     standalone: true,
-    imports: [VoteCommentTooltipComponent, BracketTiebreakerComponent, MatchupDialogDragDirective, RouterLink, BracketChampionComponent, BracketConnectorsDirective, CommonModule, FormsModule, AdminBallotEditorComponent, SongAlbumArtComponent, AlbumColorsDirective, BracketAnalysisComponent, BracketViewToggleComponent],
+    imports: [BracketChatComponent, VoteCommentTooltipComponent, BracketTiebreakerComponent, MatchupDialogDragDirective, RouterLink, BracketChampionComponent, BracketConnectorsDirective, CommonModule, FormsModule, AdminBallotEditorComponent, SongAlbumArtComponent, AlbumColorsDirective, BracketAnalysisComponent, BracketViewToggleComponent],
     templateUrl: './history-page.component.html',
     styleUrls: ['./history-page.component.css', '../../brackets/ui/bracket-layout.css', '../../brackets/ui/bracket-connectors.css']
 })
@@ -120,6 +121,7 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
     bracketChampion: BracketHistoryResponse['champion'] = null;
     celebrateChampion = false;
     historyRounds: PastRound[] = [];
+    canChat = false;
     historyLoading = false;
     historyError = '';
     isAdmin = false;
@@ -210,6 +212,7 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
             }
             this.celebrateChampion = this.celebrateChampion || (this.selectedBracket?.bracketId === payload.bracket.bracketId && this.selectedBracket?.status !== 'complete' && !!payload.champion);
             this.selectedBracket = payload.bracket;
+            this.canChat = payload.canChat === true;
             this.ballotEditingRound = payload.ballotEditingRound ?? 1;
             this.bracketSongs = payload.songs;
             this.bracketPlaylists = payload.playlists;

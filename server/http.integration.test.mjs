@@ -73,6 +73,111 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
     const a=groups[0],b=groups[1];
     const vote=(br,user,index=0,entry=br.entries[index*2])=>http(`/api/matchups/${br.matches[index]}/votes`,{cookie:user.cookie,method:'POST',body:{userId:user.id,selectedEntryId:entry,comment:'Test vote'}});
 
+    await t.test('bracket chat is shared only by accepted participants in that bracket', async()=>{
+      const source=await bracket(a);
+      const other=await bracket(a,{complete:true});
+      const path=`/api/brackets/${source.id}/chat`;
+      const otherPath=`/api/brackets/${other.id}/chat`;
+      const cookie=a.member.cookie;
+      const post=(body,session=cookie,url=path)=>http(url,{cookie:session,method:'POST',body});
+      const draft={clientMessageId:'12345678-1234-4123-8123-123456789012',body:'  <b>Hello bracket</b>  '};
+      assert.equal((await http(path)).status,401);
+      assert.equal((await post({...draft,body:'   '})).status,400);
+      assert.equal((await post(draft,b.member.cookie)).status,404);
+      assert.equal((await http(path,{cookie:b.owner.cookie})).status,404);
+      const posted=await post(draft);
+      assert.equal(posted.status,201,JSON.stringify(posted.body));
+      assert.deepEqual((await post(draft)).body,posted.body);
+      const own=await http(path,{cookie});
+      assert.equal(own.body.messages.length,1);
+      assert.equal(own.body.messages[0].body,'<b>Hello bracket</b>');
+      assert.equal(own.body.messages[0].isOwn,true);
+      const shared=await http(path,{cookie:a.owner.cookie});
+      assert.deepEqual(shared.body.messages,[{...own.body.messages[0],isOwn:false}]);
+      assert.deepEqual((await http(otherPath,{cookie})).body.messages,[]);
+      assert.equal((await post(draft,cookie,otherPath)).status,201);
+      assert.equal((await http(`/api/brackets/${source.id}/voting`,{cookie})).body.canChat,true);
+      assert.equal((await http(`/api/brackets/${other.id}`,{cookie})).body.canChat,true);
+      await db.pool.execute("UPDATE bracket_members SET invitation_status='pending' WHERE bracket_id=? AND user_id=?",[other.id,a.member.id]);
+      assert.equal((await http(otherPath,{cookie})).status,404);
+      assert.equal((await post(draft,cookie,otherPath)).status,404);
+      await db.pool.execute('DELETE FROM bracket_members WHERE bracket_id=? AND user_id=?',[other.id,a.owner.id]);
+      assert.equal((await http(otherPath,{cookie:a.owner.cookie})).status,404);
+      assert.equal((await http(path+'?before=1&after=1',{cookie})).status,400);
+      await db.pool.execute(
+        `INSERT INTO bracket_chat_messages (bracket_id,user_id,client_message_id,body)
+         VALUES ${Array.from({length:51},()=>"(?,?,UUID(),'History message')").join(',')}`,
+        Array.from({length:51},()=>[source.id,a.owner.id]).flat());
+      const latest=(await http(path,{cookie})).body;
+      assert.equal(latest.messages.length,50);
+      assert.equal(latest.hasMore,true);
+      const older=(await http(path+'?before='+latest.messages[0].messageId,{cookie})).body;
+      assert.equal(older.messages.length,2);
+      assert.equal(older.messages[0].messageId,posted.body.messageId);
+      assert.equal(older.hasMore,false);
+      const updates=(await http(path+'?after='+posted.body.messageId,{cookie})).body;
+      assert.equal(updates.messages.length,50);
+      assert.equal(updates.hasMore,true);
+      assert.ok(updates.messages.every((message,index)=>index===0 || message.messageId>updates.messages[index-1].messageId));
+      assert.equal((await http(`/api/admin/brackets/${other.id}`,{cookie:a.owner.cookie,method:'DELETE'})).status,200);
+      const [[row]]=await db.pool.execute('SELECT COUNT(*) AS count FROM bracket_chat_messages WHERE bracket_id=?',[other.id]);
+      assert.equal(row.count,0);
+    });
+
+    await t.test('bracket chat tracks unread posts per participant and never rewinds a read marker',async()=>{
+      const br=await bracket(a);
+      const other=await bracket(a);
+      const path=`/api/brackets/${br.id}/chat`;
+      const unread=cookie=>http(path+'?unread=1',{cookie});
+      const post=(url,clientMessageId)=>http(url,{cookie:a.member.cookie,method:'POST',body:{clientMessageId,body:'Chat message'}});
+      const mark=(messageId,cookie=a.owner.cookie)=>http(path,{cookie,method:'PUT',body:{messageId}});
+      const first=(await post(path,'12345678-1234-4123-8123-123456789001')).body.messageId;
+      const second=(await post(path,'12345678-1234-4123-8123-123456789002')).body.messageId;
+      assert.deepEqual((await unread(a.owner.cookie)).body,{lastReadMessageId:0,latestMessageId:second,unreadCount:2});
+      assert.deepEqual((await unread(a.member.cookie)).body,{lastReadMessageId:0,latestMessageId:second,unreadCount:0});
+      assert.equal((await unread(b.owner.cookie)).status,404);
+      assert.deepEqual((await mark(first)).body,{lastReadMessageId:first,latestMessageId:second,unreadCount:1});
+      assert.deepEqual((await mark(second)).body,{lastReadMessageId:second,latestMessageId:second,unreadCount:0});
+      assert.deepEqual((await mark(first)).body,{lastReadMessageId:second,latestMessageId:second,unreadCount:0});
+      const wrongBracket=(await post(`/api/brackets/${other.id}/chat`,'12345678-1234-4123-8123-123456789003')).body.messageId;
+      assert.equal((await mark(wrongBracket)).status,404);
+      assert.equal((await mark(second,b.owner.cookie)).status,404);
+      const third=(await post(path,'12345678-1234-4123-8123-123456789004')).body.messageId;
+      assert.deepEqual((await unread(a.owner.cookie)).body,{lastReadMessageId:second,latestMessageId:third,unreadCount:1});
+    });
+
+    await t.test('an open bracket chat stream signals unread updates immediately after a post',async()=>{
+      const br=await bracket(a);
+      const path=`/api/brackets/${br.id}/chat`;
+      assert.equal((await http(path+'/events',{cookie:b.owner.cookie})).status,404);
+      const response=await fetch(base+path+'/events',{
+        headers:{Cookie:a.owner.cookie}, signal:AbortSignal.timeout(5000)
+      });
+      assert.equal(response.status,200);
+      assert.match(response.headers.get('content-type'),/text\/event-stream/);
+      const reader=response.body.getReader();
+      let events='';
+      const decoder=new TextDecoder();
+      async function waitForEvent(text) {
+        while (!events.includes(text)) {
+          const {value,done}=await reader.read();
+          assert.equal(done,false);
+          events+=decoder.decode(value,{stream:true});
+        }
+      }
+      try {
+        await waitForEvent(': connected');
+        const posted=await http(path,{cookie:a.member.cookie,method:'POST',
+          body:{clientMessageId:'12345678-1234-4123-8123-123456789005',body:'Live unread badge'}});
+        assert.equal(posted.status,201);
+        await waitForEvent('event: chat-change');
+        const state=await http(path+'?unread=1',{cookie:a.owner.cookie});
+        assert.deepEqual(state.body,{lastReadMessageId:0,latestMessageId:posted.body.messageId,unreadCount:1});
+      } finally {
+        await reader.cancel();
+      }
+    });
+
     await t.test('sidebar history requires accepted participation in a completed bracket',async()=>{
       const br=await bracket(a);
       const eligible=async()=>{

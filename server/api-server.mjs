@@ -1,3 +1,4 @@
+import { createBracketChatEvents, getBracketChat, getBracketChatUnread, markBracketChatRead, postBracketChatMessage } from './bracket-chat.mjs';
 import { loadBracketSongColors, loadBracketSongRoster } from './bracket-song-colors.mjs';
 import { searchYouTubeVideos, YouTubeSearchError } from './youtube-search.mjs';
 import { searchSpotifyTracks, SpotifySearchError } from './spotify-search.mjs';
@@ -43,6 +44,7 @@ import { verifyPassword } from './passwords.mjs';
 // The caller owns the pool and listener. Importing this module opens no connections or timers.
 export function createApiServer({ pool, authRateLimiter = createAuthRateLimiter(), hosting = {}, sendInvitations = sendBracketInvitations, sendCustomEmail = sendBracketEmail, sendStatusNotifications = sendInvitationStatusEmails, sendSessionNotifications = processSessionEmails }) {
 const sessionCookie = 'song_showdown_session';
+const bracketChatEvents = createBracketChatEvents();
 const sessionLifetimeSeconds = 14 * 24 * 60 * 60;
 const effectiveBracketStatus = `CASE
   WHEN b.status = 'complete' OR b.completed_at IS NOT NULL THEN 'complete'
@@ -279,6 +281,30 @@ const server = createServer(async (request, response) => {
       send(403, { error: 'Only an admin can access the Manage section.' });
       return;
     }
+  }
+
+  const chatRoute = url.pathname.match(/^\/api\/brackets\/(\d+)\/chat(?:\/(events))?$/);
+  if (chatRoute && ['GET','POST','PUT'].includes(request.method)) {
+    const bracketId = Number(chatRoute[1]);
+    try {
+      if (chatRoute[2]) {
+        if (request.method !== 'GET') { send(405, { error: 'Use GET for bracket chat events.' }); return; }
+        await getBracketChatUnread(pool, authenticatedUser.userId, bracketId);
+        bracketChatEvents.subscribe(bracketId, response, origin || 'http://localhost:4200');
+      } else if (request.method === 'GET') {
+        send(200, await getBracketChat(pool, authenticatedUser.userId, bracketId, url.searchParams), { 'Cache-Control': 'no-store' });
+      } else if (request.method === 'PUT') {
+        send(200, await markBracketChatRead(pool, authenticatedUser.userId, bracketId, await readJson(request)));
+        bracketChatEvents.publish(bracketId);
+      } else {
+        send(201, await postBracketChatMessage(pool, authenticatedUser.userId, bracketId, await readJson(request)));
+        bracketChatEvents.publish(bracketId);
+      }
+    } catch (error) {
+      if (!error.status) console.error('Bracket chat request failed:', error.code ?? error.name);
+      send(error.status || 500, { error: error.status ? error.message : 'Could not access bracket chat. Try again.' });
+    }
+    return;
   }
 
   if (authenticatedUser?.user_role !== 'super' && url.pathname.startsWith('/api/admin/brackets')) {
@@ -956,7 +982,7 @@ const server = createServer(async (request, response) => {
           : undefined;
         send(200, { invitationStatuses, bracket: bracketRows[0], isUpcoming: true, weeks: [], playlists: (await getSessionPlaylists(pool,bracketId)).filter(playlist=>playlist.weekNumber===null),
           finaleModeActive: false, awaitingFinale: false, canViewBallots: false,
-          currentWeekNumber: null, canManage:!!bracketAccess?.canManage, isCommissioner:!!Number(bracketAccess?.isCommissioner), ballotEditingRound: null });
+          currentWeekNumber: null, canChat:!!Number(bracketAccess?.isParticipant), canManage:!!bracketAccess?.canManage, isCommissioner:!!Number(bracketAccess?.isCommissioner), ballotEditingRound: null });
         return;
       }
 
@@ -1086,7 +1112,7 @@ const server = createServer(async (request, response) => {
       const activeWeek = weeks.find(week => week.isCurrent);
       const assignedPlaylists=await getSessionPlaylists(pool,bracketId);
       const playlists=assignedPlaylists.filter(playlist=>playlist.weekNumber===null||weeks.some(week=>week.weekNumber===playlist.weekNumber && (!!bracketAccess?.canManage||week.isCurrent||week.isClosed||((finaleModeActive||awaitingFinale)&&week.roundNumber>=Number(bracketRows[0].finaleStartRound??bracketRows[0].finaleSessionStartRound??999)))));
-      send(200, { playlists, canParticipateOnline, bracket: {...bracketRows[0],finaleStartRound:bracketRows[0].finaleStartRound??bracketRows[0].finaleSessionStartRound}, finaleModeActive, awaitingFinale, canViewBallots, currentWeekNumber: activeWeek?.weekNumber ?? null, weeks, canManage:!!bracketAccess?.canManage, isCommissioner:!!Number(bracketAccess?.isCommissioner), ballotEditingRound:!!bracketAccess?.canManage ? await getBallotEditingRound(pool,bracketId) : null });
+      send(200, { playlists, canParticipateOnline, bracket: {...bracketRows[0],finaleStartRound:bracketRows[0].finaleStartRound??bracketRows[0].finaleSessionStartRound}, finaleModeActive, awaitingFinale, canViewBallots, currentWeekNumber: activeWeek?.weekNumber ?? null, weeks, canChat:!!Number(bracketAccess?.isParticipant), canManage:!!bracketAccess?.canManage, isCommissioner:!!Number(bracketAccess?.isCommissioner), ballotEditingRound:!!bracketAccess?.canManage ? await getBallotEditingRound(pool,bracketId) : null });
     } catch (error) {
       console.error('Weekly bracket request failed:', error.message);
       send(500, { error: 'Could not load current bracket matchups.' });
@@ -1314,7 +1340,7 @@ const server = createServer(async (request, response) => {
 
     // Members use the voting endpoint for unfinished brackets, where song reveals are enforced.
     if (!bracketAccess?.canManage && bracketRows[0].status !== 'complete') {
-      send(200,{bracket:bracketRows[0],songs:[],rounds:[],playlists:[],participants:[],champion:null,finaleSession:null,canManage:!!bracketAccess?.canManage, isCommissioner:!!Number(bracketAccess?.isCommissioner), ballotEditingRound:null});
+      send(200,{bracket:bracketRows[0],songs:[],rounds:[],playlists:[],participants:[],champion:null,finaleSession:null,canChat:!!Number(bracketAccess?.isParticipant), canManage:!!bracketAccess?.canManage, isCommissioner:!!Number(bracketAccess?.isCommissioner), ballotEditingRound:null});
       return;
     }
     const [roundRows] = await pool.execute(
@@ -1454,7 +1480,7 @@ const server = createServer(async (request, response) => {
     send(200, {
       bracket: bracketRows[0],
       canViewBallots,
-      canManage:!!bracketAccess?.canManage, isCommissioner:!!Number(bracketAccess?.isCommissioner), ballotEditingRound:!!bracketAccess?.canManage ? await getBallotEditingRound(pool,bracketId) : null,
+      canChat:!!Number(bracketAccess?.isParticipant), canManage:!!bracketAccess?.canManage, isCommissioner:!!Number(bracketAccess?.isCommissioner), ballotEditingRound:!!bracketAccess?.canManage ? await getBallotEditingRound(pool,bracketId) : null,
       songs: songRows.map(row => row.title),
       hasMultipleArtists: new Set(songRows.map(row=>row.artist?.trim().toLowerCase()).filter(Boolean)).size > 1,
       champion: championship?.winner ?? null,
