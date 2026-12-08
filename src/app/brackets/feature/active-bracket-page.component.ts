@@ -3,7 +3,7 @@ import { VoteCommentTooltipComponent } from '../ui/vote-comment-tooltip.componen
 import { BracketTiebreakerComponent } from '../ui/bracket-tiebreaker.component';
 import { MatchupDialogDragDirective } from '../ui/matchup-dialog-drag.directive';
 import { bracketDisplayName } from '../state/bracket-display-name';
-import { bracketRoundLabel, mirrorBracketRounds, positionalBracketLinks, scrollBracket, syncBracketScroll } from '../ui/bracket-layout';
+import { bracketGridRowCount, bracketRoundLabel, mirrorBracketRounds, positionalBracketLinks, scrollBracket, syncBracketScroll } from '../ui/bracket-layout';
 import {SessionDateFieldsComponent,EditableSessionRow} from '../ui/session-date-fields.component';
 import {sessionEditorRows,sessionSchedulePayload,sessionDateInput} from './session-schedule';
 import { ResumeBracketDialogComponent } from '../ui/resume-bracket-dialog.component';
@@ -392,6 +392,9 @@ export class ActiveBracketPageComponent implements OnInit, OnDestroy {
         });
         this.bracketResizeObserver.observe(board);
         this.bracketResizeObserver.observe(viewport);
+    }
+    bracketRowCount(columns: RevealedRound[]): number {
+        return bracketGridRowCount(columns, round => round.matchups.length);
     }
     get bracketColumns(): RevealedRound[] {
         return mirrorBracketRounds(this.visibleRounds, round => round.matchups, (round, matchups) => ({...round, matchups}));

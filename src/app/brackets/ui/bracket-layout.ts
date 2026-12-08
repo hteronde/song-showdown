@@ -17,6 +17,16 @@ export function mirrorBracketRounds<Round, Match>(
     return [...left, championship, ...right.reverse()];
 }
 
+export function bracketGridRowCount<Round extends { roundNumber: number }>(
+    columns: readonly Round[],
+    matchupCount: (round: Round) => number
+): number {
+    const firstRound = columns[0]?.roundNumber ?? 1;
+    const championshipColumn = (columns.length - 1) / 2;
+    return columns.reduce((rows, round, index) => index === championshipColumn ? rows : Math.max(rows,
+        matchupCount(round) * 2 ** (round.roundNumber - firstRound)), 1);
+}
+
 export function positionalBracketLinks<Match extends {matchupId: number; drawPending?: boolean}>(
     rounds: ReadonlyArray<readonly Match[]>
 ) {

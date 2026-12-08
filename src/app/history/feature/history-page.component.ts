@@ -7,7 +7,7 @@ import { BracketTiebreakerComponent } from '../../brackets/ui/bracket-tiebreaker
 import { MatchupDialogDragDirective } from '../../brackets/ui/matchup-dialog-drag.directive';
 import { bracketDisplayName } from '../../brackets/state/bracket-display-name';
 import { analysisVotes, AnalysisVote, appendWinnerRound, AnalysisRound, BracketAnalysisComponent, BracketView, BracketViewToggleComponent } from '../../brackets/ui/bracket-analysis.component';
-import { bracketRoundLabel, mirrorBracketRounds, positionalBracketLinks, scrollBracket, syncBracketScroll } from '../../brackets/ui/bracket-layout';
+import { bracketGridRowCount, bracketRoundLabel, mirrorBracketRounds, positionalBracketLinks, scrollBracket, syncBracketScroll } from '../../brackets/ui/bracket-layout';
 import { apiErrorMessage } from '../../shared/data-access/api-client';
 import { BracketChampionComponent } from '../../brackets/ui/bracket-champion.component';
 import { BracketConnectorsDirective } from '../../brackets/ui/bracket-connectors.directive';
@@ -47,6 +47,9 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
     firstVisibleRound = 1;
     get visibleRounds(): PastRound[] { return this.historyRounds.filter(round => round.matches.length && round.roundNumber >= this.firstVisibleRound); }
     visibleRoundSpan(roundNumber: number): number { return 2 ** (roundNumber - (this.visibleRounds[0]?.roundNumber ?? 1)); }
+    bracketRowCount(columns: PastRound[]): number {
+        return bracketGridRowCount(columns, round => round.matches.length);
+    }
     get bracketColumns(): PastRound[] {
         return mirrorBracketRounds(this.visibleRounds, round => round.matches, (round, matches) => ({...round, matches}));
     }
