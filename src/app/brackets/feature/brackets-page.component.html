@@ -25,12 +25,15 @@
         <input id="bracket-logo" name="logoUrl" type="url" maxlength="2048" [(ngModel)]="logoUrl" placeholder="https://example.com/logo.png">
       </div>
       <div class="field anonymous-field"><label for="disable-automatic-emails"><input id="disable-automatic-emails" type="checkbox" name="automaticEmailsDisabled" [(ngModel)]="automaticEmailsDisabled">Disable Automatic Emails</label><span class="hint">Stops automatic bracket emails, including reminders. Invitations and manually written emails are still sent.</span></div>
-      <div class="field">
-        <label for="voting-reminder-hours">Voting reminder (optional)</label>
+      <div class="field anonymous-field">
+        <label for="send-voting-reminders"><input id="send-voting-reminders" type="checkbox" name="sendVotingReminders" [(ngModel)]="sendVotingReminders">Send voting reminders?</label>
+      </div>
+      <div class="field" *ngIf="sendVotingReminders">
+        <label for="voting-reminder-hours">Hours before voting closes</label>
         <input id="voting-reminder-hours" name="votingReminderHours" type="number" [(ngModel)]="votingReminderHours"
-          min="1" [max]="votingReminderMaxHours" step="1" placeholder="Hours before voting closes"
+          min="1" [max]="votingReminderMaxHours" step="1" placeholder="e.g. 24" required
           [attr.aria-invalid]="!!votingReminderError" aria-describedby="voting-reminder-hint voting-reminder-error">
-        <span class="hint" id="voting-reminder-hint">Set how many hours before voting closes to send one reminder to participants with votes left. Reminders apply to online sessions lasting at least 48 hours and must fall within the voting window. Leave blank to turn reminders off.</span>
+        <span class="hint" id="voting-reminder-hint">Sends one reminder email to participants who still have votes to cast. Applies to online sessions of 48 hours or longer.</span>
         <p id="voting-reminder-error" class="field-error" *ngIf="votingReminderError" role="alert">{{ votingReminderError }}</p>
       </div>
       <div class="field anonymous-field"><label for="bracket-anonymous"><input id="bracket-anonymous" type="checkbox" name="anonymous" [(ngModel)]="anonymous">Anonymous?</label><span class="hint">Members see results and totals, but only the commissioner can see individual votes.</span></div>
