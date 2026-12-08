@@ -760,8 +760,9 @@ const server = createServer(async (request, response) => {
       }
     } catch(error) {
       if(error.status) { send(error.status,{error:error.message}); return; }
-      console.error('Bracket management failed:',error.message);
-      send(500,{error:'Could not save bracket changes. Check the API log and database schema.'});
+      console.error('Bracket management failed:',request.method,url.pathname,error.code??'',error.message);
+      const action=request.method==='GET'?'load bracket settings':'save bracket changes';
+      send(500,{error:`Could not ${action}. Check the API log and database schema.`});
       return;
     }
     send(404,{error:'Bracket management route not found.'}); return;
