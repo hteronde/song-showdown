@@ -42,6 +42,9 @@ export class BracketsApiService {
   }
 
   async getSessions(bracketId:number, signal?: AbortSignal):Promise<BracketSessionsData> {return this.request(`${this.baseUrl}/${bracketId}/sessions`, {signal});}
+  revertSession(bracketId: number, revision: string, weekId: number): Promise<BracketSessionsData> {
+    return this.request(`${this.baseUrl}/${bracketId}/sessions/revert`, {method:'POST', body:JSON.stringify({revision,weekId})});
+  }
   async saveSessions(bracketId:number,revision:string,sessions:Array<{weekId:number;opensAt:string|null;closesAt:string|null}>):Promise<BracketSessionsData> {
     return this.request(`${this.baseUrl}/${bracketId}/sessions`,{method:'PUT',body:JSON.stringify({revision,sessions})});
   }

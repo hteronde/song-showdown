@@ -389,21 +389,28 @@
         </div>
       </div>
       </div>
-    <section class="manage-sessions" aria-labelledby="manage-sessions-title">
+    <section class="manage-sessions" *ngIf="!noSessionTimer" aria-labelledby="manage-sessions-title">
       <span class="stat-label">BRACKET SCHEDULE</span><h3 id="manage-sessions-title">Individual sessions</h3>
       <p class="hint" *ngIf="!sessions.length">Choose the bracket size and session settings to preview its schedule.</p>
       <ng-container *ngIf="sessions.length"><p class="hint" *ngIf="sessionSettingsNeedSaving">The session list below updates automatically. Click Save session dates to keep these settings and date edits.</p>
         <p class="hint">You can edit the previewed start and end of each session. Sessions cannot overlap. Moving an undecided session’s end into the past closes its voting when saved.</p>
-        <p class="hint" *ngIf="sessionsNoTimer">Untimed sessions can have no end date. Leave a future start blank to open it automatically after the preceding session is decided.</p>
         <p class="hint" *ngIf="sessionsPaused">This bracket is on hold. Scheduled dates will shift forward by the hold duration when it resumes.</p>
-        <app-session-date-fields [sessions]="onlineSessions" [saving]="sessionsSaving" [noTimer]="sessionsNoTimer"></app-session-date-fields>
+        <app-session-date-fields [sessions]="onlineSessions" [saving]="sessionsSaving" [noTimer]="false"
+          [lockPast]="editingStatus === 'active'" [revertibleIds]="revertibleSessionIds" (revertSession)="openRevertSession($event)"></app-session-date-fields>
         <section class="finale-session-summary" *ngIf="finaleSessionSummary as finale" aria-label="Finale Session">
           <div><strong>Finale Session</strong><small>{{ finale.roundRange }}</small><small>{{ finale.matchupCount }} {{ finale.matchupCount === 1 ? 'matchup' : 'matchups' }}</small></div>
           <div class="finale-session-date"><span>Finale Date</span><strong>{{ finaleDate ? (finaleDate | date:'mediumDate') : 'Choose a Finale Date above' }}</strong></div>
         </section>
       </ng-container>
     </section>
-      <div class="session-date-actions"><button class="save" type="button" *ngIf="sessions.length" (click)="saveSessionDates()" [disabled]="sessionsSaving || saving || !canSaveSessionDates">{{ sessionsSaving ? 'Saving…' : 'Save session dates' }}</button><button class="cancel" type="button" (click)="closeSessionSettings()" [disabled]="sessionsSaving || saving">Close</button></div>
+      <details class="untimed-past-sessions" *ngIf="noSessionTimer && revertibleSessions.length">
+        <summary>Past sessions</summary>
+        <div class="participant-summary" *ngFor="let session of revertibleSessions">
+          <span>Session {{ session.weekNumber }} · {{ session.roundName }}</span>
+          <button class="cancel" type="button" [disabled]="sessionsSaving" [attr.aria-label]="'Revert to Session ' + session.weekNumber" (click)="openRevertSession(session)">Revert</button>
+        </div>
+      </details>
+      <div class="session-date-actions"><button class="save" type="button" *ngIf="sessions.length" (click)="saveSessionDates()" [disabled]="sessionsSaving || saving || !canSaveSessionDates">{{ sessionsSaving ? 'Saving…' : noSessionTimer ? 'Save session settings' : 'Save session dates' }}</button><button class="cancel" type="button" (click)="closeSessionSettings()" [disabled]="sessionsSaving || saving">Close</button></div>
     </dialog>
     <p class="hint" *ngIf="canSaveDraft">Save as draft only requires a Theme. You can finish the remaining fields later.</p>
     <div class="footer wizard-footer" *ngIf="pageMode === 'add'">
@@ -451,10 +458,30 @@
   </div>
 </dialog>
 
+<dialog #revertSessionDialog class="song-dialog" aria-labelledby="revert-session-title" (cancel)="sessionsSaving && $event.preventDefault()">
+  <h3 id="revert-session-title">Revert to Session {{ revertTarget?.weekNumber }}?</h3>
+  <p>This reopens the selected session for voting immediately and resets its schedule and all later sessions. It clears votes and results from the selected session onward. Earlier results are kept.</p>
+  <p *ngIf="revertSessionError" class="field-error" role="alert">{{ revertSessionError }}</p>
+  <div class="song-modal-actions">
+    <button class="add-song" type="button" [disabled]="sessionsSaving" (click)="confirmRevertSession()">{{ sessionsSaving ? 'Reverting…' : 'Revert session' }}</button>
+    <button class="cancel" type="button" [disabled]="sessionsSaving" (click)="revertSessionDialog.close()" autofocus>Cancel</button>
+  </div>
+</dialog>
+
 <dialog #historyResetDialog class="song-dialog" aria-labelledby="history-reset-title">
   <h3 id="history-reset-title">Rebuild bracket and clear voting history?</h3>
   <p class="error">{{ resetWarning }}</p>
   <p>This cannot be undone. Everyone will need to vote again. Cancel keeps the existing bracket and votes.</p>
+  <div class="field" *ngIf="resetRequiresNewStart">
+    <label for="reset-start-at">New Session 1 start</label>
+    <input id="reset-start-at" name="resetStartAt" type="datetime-local" [(ngModel)]="resetStartAt" required>
+    <span class="hint">The bracket will regenerate its session dates using the new start and the configured session length.</span>
+    <ng-container *ngIf="finaleStartRound !== null">
+      <label for="reset-finale-date">Finale date</label>
+      <input id="reset-finale-date" name="resetFinaleDate" type="date" [(ngModel)]="resetFinaleDate" required>
+    </ng-container>
+    <p class="field-error" *ngIf="resetScheduleError" role="alert">{{ resetScheduleError }}</p>
+  </div>
   <div class="song-modal-actions"><button class="add-song" type="button" (click)="confirmHistoryReset()">Rebuild and clear history</button><button class="cancel" type="button" (click)="cancelHistoryReset()" autofocus>Cancel</button></div>
 </dialog>
 

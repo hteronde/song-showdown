@@ -440,6 +440,34 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       assert.equal((await vote(br,a.member)).status,200);
     });
 
+    await t.test('reseeding with decided matchups requires a fresh Session 1 start',async()=>{
+      const br=await bracket(a),path=`/api/admin/brackets/${br.id}`,cookie=a.owner.cookie;
+      await db.pool.execute('UPDATE matchups SET winner_entry_id=? WHERE matchup_id=?',[br.entries[0],br.matches[0]]);
+      await db.pool.execute('INSERT INTO votes (bracket_id,matchup_id,user_id,selected_entry_id,submitted_at) VALUES (?,?,?,?,NOW())',[br.id,br.matches[0],a.owner.id,br.entries[0]]);
+      const {bracket:detail}=(await http(path,{cookie})).body;
+      const body={...detail,anonymous:!!detail.anonymous,songCount:4,songsPerSession:2,sessionDurationMinutes:60,seedingSize:4,
+        songs:detail.songs.map((song,i)=>({...song,assignedSeed:i+1}))};
+      for(const resetHistory of [false,true]) {
+        const blocked=await http(path,{cookie,method:'PUT',body:{...body,resetHistory}});
+        assert.equal(blocked.status,409,JSON.stringify(blocked.body));
+        assert.equal(blocked.body.requiresNewStart,true);
+      }
+      const [[oldVote]]=await db.pool.execute('SELECT selected_entry_id FROM votes WHERE bracket_id=?',[br.id]);
+      assert.equal(Number(oldVote.selected_entry_id),br.entries[0]);
+
+      const start=new Date(Math.ceil(Date.now()/1000)*1000+3600000);
+      const saved=await http(path,{cookie,method:'PUT',body:{...body,resetHistory:true,startAt:start.toISOString()}});
+      assert.equal(saved.status,200,JSON.stringify(saved.body));
+      const [weeks]=await db.pool.execute('SELECT week_number,opens_at,closes_at FROM bracket_weeks WHERE bracket_id=? ORDER BY week_number',[br.id]);
+      assert.deepEqual(weeks.map(row=>row.week_number),[1,2]);
+      assert.deepEqual(weeks.map(row=>new Date(row.opens_at).getTime()),[start.getTime(),start.getTime()+3600000]);
+      assert.deepEqual(weeks.map(row=>new Date(row.closes_at).getTime()),[start.getTime()+3600000,start.getTime()+7200000]);
+      const [votes]=await db.pool.execute('SELECT selected_entry_id FROM votes WHERE bracket_id=?',[br.id]);
+      const [winners]=await db.pool.execute('SELECT winner_entry_id FROM matchups WHERE bracket_id=? AND winner_entry_id IS NOT NULL',[br.id]);
+      assert.deepEqual(votes,[]);
+      assert.deepEqual(winners,[]);
+    });
+
     await t.test('participant saves require a commissioner and concurrent changes cannot remove the last one',async()=>{
       const br=await bracket(a),path=`/api/admin/brackets/${br.id}/participants`;
       const save=body=>http(path,{cookie:a.owner.cookie,method:'PUT',body});
@@ -766,6 +794,11 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       assert.equal((await http(path,{cookie:b.owner.cookie})).status,404);
       const loaded=await http(path,{cookie:a.member.cookie});assert.equal(loaded.status,200);
       const plan=loaded.body;assert.equal(plan.sessions.length,2);assert.ok(plan.sessions.every(row=>row.weekNumber>plan.weekNumber));
+      assert.equal(plan.noTimer,false);
+      assert.deepEqual(plan.waitingOn,[
+        {userId:a.owner.id,displayName:'super 0'},
+        {userId:a.member.id,displayName:'viewer 0'}
+      ]);
       assert.deepEqual(await snapshot(),before);
       const date=hours=>new Date(Date.now()+hours*3600000).toISOString();
       const boundary=date(2),sessions=plan.sessions.map((row,i)=>({weekId:row.weekId,opensAt:i?boundary:date(1),closesAt:i?date(5):boundary}));
@@ -781,6 +814,53 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       }
       const [[winner]]=await db.pool.execute('SELECT winner_entry_id FROM matchups WHERE matchup_id=?',[br.matches[0]]);assert.ok(winner.winner_entry_id);
       assert.equal((await http(path,{cookie:a.member.cookie,method:'POST',body})).status,409);
+    });
+    await t.test('reverting a past session preserves earlier votes and reopens voting',async()=>{
+      const br=await bracket(a),path=`/api/admin/brackets/${br.id}/sessions`,cookie=a.owner.cookie;
+      await db.pool.execute('UPDATE brackets SET session_duration_minutes=60 WHERE bracket_id=?',[br.id]);
+      await db.pool.execute('UPDATE bracket_weeks SET closes_at=DATE_SUB(NOW(),INTERVAL 30 SECOND) WHERE week_id=?',[br.weeks[0]]);
+      await db.pool.execute('UPDATE bracket_weeks SET week_number=3 WHERE week_id=?',[br.weeks[1]]);
+      const [[first]]=await db.pool.execute('SELECT round_id FROM bracket_weeks WHERE week_id=?',[br.weeks[0]]);
+      const [second]=await db.pool.execute('INSERT INTO bracket_weeks (bracket_id,round_id,week_number,opens_at,closes_at) VALUES (?,?,2,DATE_SUB(NOW(),INTERVAL 30 SECOND),DATE_SUB(NOW(),INTERVAL 1 SECOND))',[br.id,first.round_id]);
+      await db.pool.execute('UPDATE matchups SET week_id=?,winner_entry_id=? WHERE matchup_id=?',[second.insertId,br.entries[3],br.matches[1]]);
+      await db.pool.execute('UPDATE matchups SET winner_entry_id=? WHERE matchup_id=?',[br.entries[1],br.matches[0]]);
+      await db.pool.execute('UPDATE matchups SET song_a_entry_id=?,song_b_entry_id=? WHERE matchup_id=?',[br.entries[1],br.entries[3],br.matches[2]]);
+      for(const [index,entry] of [[0,br.entries[1]],[1,br.entries[3]],[2,br.entries[1]]])
+        await db.pool.execute('INSERT INTO votes (bracket_id,matchup_id,user_id,selected_entry_id,submitted_at) VALUES (?,?,?,?,NOW())',[br.id,br.matches[index],a.owner.id,entry]);
+      const data=(await http(path,{cookie})).body;
+      const body={revision:data.revision,weekId:Number(second.insertId)};
+      const revert=(user,payload)=>http(`${path}/revert`,{cookie:user,method:'POST',body:payload});
+      assert.equal((await revert(a.member.cookie,body)).status,404);
+      assert.equal((await revert(cookie,{...body,revision:'stale'})).status,409);
+      const response=await revert(cookie,body);
+      assert.equal(response.status,200,JSON.stringify(response.body));
+      assert.deepEqual(response.body.sessions.map(row=>row.state),['Decided','Voting','Upcoming']);
+      const [votes]=await db.pool.execute('SELECT matchup_id FROM votes WHERE bracket_id=?',[br.id]);
+      assert.deepEqual(votes.map(row=>Number(row.matchup_id)),[br.matches[0]]);
+      const [matchups]=await db.pool.execute('SELECT song_a_entry_id,song_b_entry_id,winner_entry_id FROM matchups WHERE bracket_id=? ORDER BY matchup_id',[br.id]);
+      assert.deepEqual(matchups.map(row=>row.winner_entry_id),[br.entries[1],null,null]);
+      assert.equal(matchups[2].song_a_entry_id,br.entries[1]);
+      assert.equal(matchups[2].song_b_entry_id,br.entries[2]);
+      assert.equal((await revert(cookie,body)).status,409);
+    });
+    await t.test('untimed advance lists accepted participants with incomplete voting',async()=>{
+      const br=await bracket(a),path=`/api/admin/brackets/${br.id}/advance-week`,cookie=a.owner.cookie;
+      await db.pool.execute("UPDATE bracket_members SET invitation_status='accepted' WHERE bracket_id=?",[br.id]);
+      const [extra]=await db.pool.execute("INSERT INTO users (group_id,email,display_name,user_role) VALUES (?,?,'Pending voter','viewer')",[a.id,'advance-pending@integration.example']);
+      await db.pool.execute("INSERT INTO bracket_members (bracket_id,group_id,user_id,invitation_status) VALUES (?,?,?,'pending')",[br.id,a.id,extra.insertId]);
+      assert.equal((await vote(br,a.owner,0)).status,200);
+      assert.equal((await vote(br,a.owner,1)).status,200);
+      assert.equal((await vote(br,a.member,0)).status,200);
+      assert.equal((await http(path,{cookie:a.member.cookie})).status,404);
+      const response=await http(path,{cookie});
+      assert.equal(response.status,200);
+      assert.equal(response.body.noTimer,true);
+      assert.deepEqual(response.body.waitingOn,[{userId:a.member.id,displayName:'viewer 0'}]);
+      const advanced=await http(path,{cookie,method:'POST',body:{weekId:response.body.weekId,nextClosesAt:null}});
+      assert.equal(advanced.status,200,JSON.stringify(advanced.body));
+      const [[next]]=await db.pool.execute('SELECT opens_at,closes_at FROM bracket_weeks WHERE week_id=?',[br.weeks[1]]);
+      assert.ok(next.opens_at);
+      assert.equal(next.closes_at,null);
     });
     await t.test('advance schedule opens next untimed session now and rolls back unresolved ties',async()=>{
       const br=await bracket(a),path=`/api/admin/brackets/${br.id}/advance-week`;

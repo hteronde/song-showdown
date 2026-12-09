@@ -1,4 +1,4 @@
-import {Component,Input} from '@angular/core';
+import {Component,EventEmitter,Input,Output} from '@angular/core';
 import {CommonModule} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {SessionEditorRow,updateSessionEnd,updateSessionStart} from '../feature/session-schedule';
@@ -8,6 +8,12 @@ export class SessionDateFieldsComponent {
   @Input() sessions:EditableSessionRow[]=[];
   @Input() saving=false;
   @Input() noTimer=false;
+  @Input() lockPast=false;
+  @Input() revertibleIds: number[]=[];
+  @Output() revertSession=new EventEmitter<EditableSessionRow>();
+  isPast(row: EditableSessionRow): boolean {
+    return this.lockPast && (row.state==='Decided' || row.state==='Awaiting results');
+  }
   updateStart(index:number,value:string):void { updateSessionStart(this.sessions,index,value); }
   updateEnd(index:number,value:string):void { updateSessionEnd(this.sessions,index,value); }
 }

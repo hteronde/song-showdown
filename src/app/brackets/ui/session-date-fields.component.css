@@ -45,3 +45,22 @@
 @media(max-width:760px){.session-row{grid-template-columns:1fr}}
 
 .schedule-hint{font-size:13px;line-height:1.6;color:#667267}
+
+.session-row.past {
+  background: #f0f0ed;
+  color: #535b55;
+}
+
+.session-row.past input {
+  background: #e7e9e6;
+}
+
+.revert-session {
+  margin-top: 8px;
+  padding: 5px 10px;
+  border: 1px solid #c6cdc7;
+  border-radius: 5px;
+  background: #fff;
+  color: #304138;
+  cursor: pointer;
+}

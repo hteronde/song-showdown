@@ -166,17 +166,22 @@
   </ng-container>
 </dialog>
 
-<dialog #advanceWeekDialog class="matchup-details-dialog advance-schedule-dialog" aria-labelledby="advance-week-title" (cancel)="advancing && $event.preventDefault()">
-  <h2 id="advance-week-title">Advance voting session</h2>
+<dialog #advanceWeekDialog class="matchup-details-dialog" [class.advance-schedule-dialog]="advancePlan && !advancePlan.noTimer" aria-labelledby="advance-week-title" (cancel)="advancing && $event.preventDefault()">
+  <h2 id="advance-week-title">{{ advancePlan?.noTimer ? 'Are you sure you want to advance?' : 'Advance voting session' }}</h2>
   <p *ngIf="advanceLoading" role="status">Loading session details…</p>
   <ng-container *ngIf="advancePlan as plan">
-    <p class="details-note">Close Session {{ plan.weekNumber }} now and decide its matchups using the votes received and the bracket’s tiebreaker. Missing votes will not be added.</p>
-    <ng-container *ngIf="plan.nextWeekId != null; else noNextSession">
-      <p class="details-note">Review all upcoming online sessions. Session {{ plan.nextWeekNumber }} starts immediately unless you change its start date. Dates use your local time zone.</p>
-      <p class="details-note" *ngIf="plan.noTimer">Leave an end blank for no timer. Later sessions with a blank start open after the preceding session is decided.</p>
-      <app-session-date-fields [sessions]="advanceSessions" [saving]="advancing" [noTimer]="plan.noTimer"></app-session-date-fields>
+    <div *ngIf="plan.waitingOn?.length">
+      <p class="details-note">Still waiting on votes from:</p>
+      <ul><li *ngFor="let participant of plan.waitingOn">{{ participant.displayName }}</li></ul>
+    </div>
+    <ng-container *ngIf="!plan.noTimer">
+      <p class="details-note">Close Session {{ plan.weekNumber }} now and decide its matchups using the votes received and the bracket’s tiebreaker. Missing votes will not be added.</p>
+      <ng-container *ngIf="plan.nextWeekId != null; else noNextSession">
+        <p class="details-note">Review all upcoming online sessions. Session {{ plan.nextWeekNumber }} starts immediately unless you change its start date. Dates use your local time zone.</p>
+        <app-session-date-fields [sessions]="advanceSessions" [saving]="advancing" [noTimer]="false"></app-session-date-fields>
+      </ng-container>
+      <ng-template #noNextSession><p class="details-note">This is the last online session. The bracket will proceed to the finale or declare its champion.</p></ng-template>
     </ng-container>
-    <ng-template #noNextSession><p class="details-note">This is the last online session. The bracket will proceed to the finale or declare its champion.</p></ng-template>
   </ng-container>
   <p class="page-error" *ngIf="advanceError" role="alert">{{ advanceError }}</p>
   <div class="details-actions"><button type="button" class="primary" (click)="confirmAdvanceWeek()" [disabled]="advancing || advanceLoading || !advancePlan">{{ advancing ? 'Advancing…' : 'Advance session' }}</button><button type="button" (click)="closeAdvanceWeek()" [disabled]="advancing">Cancel</button></div>

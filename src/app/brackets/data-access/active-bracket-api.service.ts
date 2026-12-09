@@ -71,7 +71,7 @@ export interface ActiveBracketVotingData {
   weeks: VotingWeek[];
 }
 
-export interface AdvanceWeekPlan {revision:string;sessions:BracketSession[];weekId:number;weekNumber:number;nextWeekId:number|null;nextWeekNumber:number|null;nextClosesAt:string|null;noTimer:boolean;}
+export interface AdvanceWeekPlan {revision:string;sessions:BracketSession[];weekId:number;weekNumber:number;nextWeekId:number|null;nextWeekNumber:number|null;nextClosesAt:string|null;noTimer:boolean;waitingOn?:Array<{userId:number;displayName:string}>;}
 
 @Injectable({ providedIn: 'root' })
 export class ActiveBracketApiService {

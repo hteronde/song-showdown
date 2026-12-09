@@ -118,6 +118,14 @@
   margin: 0;
 }
 
+.untimed-past-sessions .participant-summary {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #f0f0ed;
+  color: #535b55;
+}
+
 .bracket-form-section {
   padding: 18px 0;
   border-top: 1px solid #e5e3db;

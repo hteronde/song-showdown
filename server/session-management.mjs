@@ -85,3 +85,45 @@ export async function applySubmittedSessionSchedule(c,bracketId,groupId,schedule
   });
   return saveManagedSessions(c,bracketId,groupId,{revision:current.revision,sessions:dates},options);
 }
+
+export async function revertManagedSession(c,bracketId,groupId,{revision,weekId}) {
+  const current=await getManagedSessions(c,bracketId,groupId,true);
+  if(current.status!=='active'||current.paused)throw fail(409,'Only active, unpaused brackets can revert a session.');
+  if(revision!==current.revision)throw fail(409,'The schedule or results changed. Reopen Manage Sessions and try again.');
+  const target=current.sessions.find(row=>Number(row.weekId)===weekId);
+  if(!target||target.isFinale||!['Decided','Awaiting results'].includes(target.state))
+    throw fail(409,'Choose a past online session to revert to.');
+  if(current.sessions.some(row=>row.weekNumber<target.weekNumber&&row.state!=='Decided'))
+    throw fail(409,'Resolve the earlier sessions before reverting to this one.');
+
+  const [[settings]]=await c.execute('SELECT session_duration_minutes AS duration,randomization_mode AS draw,NOW() AS now FROM brackets WHERE bracket_id=?',[bracketId]);
+  await c.execute(`DELETE v FROM votes v JOIN matchups m ON m.bracket_id=v.bracket_id AND m.matchup_id=v.matchup_id
+    JOIN bracket_weeks w ON w.bracket_id=m.bracket_id AND w.week_id=m.week_id
+    WHERE v.bracket_id=? AND w.week_number>=?`,[bracketId,target.weekNumber]);
+  await c.execute(`UPDATE matchups m JOIN bracket_weeks w ON w.bracket_id=m.bracket_id AND w.week_id=m.week_id
+    SET m.winner_entry_id=NULL,m.random_tiebreaker_vote_entry_id=NULL,m.decided_tiebreaker=NULL,
+        m.admin_tiebreaker_entry_id=NULL,m.tiebreaker_override=NULLIF(m.tiebreaker_override,'song')
+    WHERE m.bracket_id=? AND w.week_number>=?`,[bracketId,target.weekNumber]);
+
+  // Later rounds use feeder winners as they become available. Until then,
+  // retain a valid placeholder from each feeder's own side of the bracket.
+  const [rounds]=await c.execute('SELECT round_id FROM bracket_rounds WHERE bracket_id=? AND round_number>? ORDER BY round_number',[bracketId,target.roundNumber]);
+  for(const round of rounds) {
+    await c.execute(`UPDATE matchups m JOIN bracket_weeks w ON w.bracket_id=m.bracket_id AND w.week_id=m.week_id
+      JOIN matchups a ON a.bracket_id=m.bracket_id AND a.next_matchup_id=m.matchup_id AND a.next_slot='A'
+      JOIN matchups b ON b.bracket_id=m.bracket_id AND b.next_matchup_id=m.matchup_id AND b.next_slot='B'
+      SET m.song_a_entry_id=COALESCE(a.winner_entry_id,a.song_a_entry_id),m.song_b_entry_id=COALESCE(b.winner_entry_id,b.song_a_entry_id)
+      WHERE m.bracket_id=? AND w.round_id=?`,[bracketId,round.round_id]);
+  }
+  if(settings.draw==='each_round')await c.execute('UPDATE bracket_rounds SET randomized_at=NULL WHERE bracket_id=? AND round_number>?',[bracketId,target.roundNumber]);
+  await c.execute('DELETE FROM bracket_finale_sessions WHERE bracket_id=?',[bracketId]);
+
+  let opensAt=new Date(settings.now);
+  for(const session of current.sessions.filter(row=>row.weekNumber>=target.weekNumber)) {
+    const closesAt=settings.duration==null?null:new Date(opensAt.getTime()+Number(settings.duration)*60000);
+    await c.execute('UPDATE bracket_weeks SET opens_at=?,closes_at=? WHERE bracket_id=? AND week_id=?',[opensAt,closesAt,bracketId,session.weekId]);
+    opensAt=closesAt;
+  }
+  if(Number(target.weekNumber)===1)await c.execute('UPDATE brackets SET start_at=? WHERE bracket_id=?',[settings.now,bracketId]);
+  return getManagedSessions(c,bracketId,groupId);
+}

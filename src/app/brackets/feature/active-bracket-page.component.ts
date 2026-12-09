@@ -212,7 +212,7 @@ export class ActiveBracketPageComponent implements OnInit, OnDestroy {
         this.advanceWeekDialog?.nativeElement.showModal();
         try {
             this.advancePlan = await this.api.getAdvanceWeekPlan(this.data.bracket.bracketId);
-            this.advanceSessions = sessionEditorRows(this.advancePlan.sessions);
+            this.advanceSessions = this.advancePlan.noTimer ? [] : sessionEditorRows(this.advancePlan.sessions);
         }
         catch (error) {
             this.advanceError = error instanceof Error ? error.message : 'Could not load the next session.';
@@ -232,13 +232,18 @@ export class ActiveBracketPageComponent implements OnInit, OnDestroy {
         this.advancing = true;
         this.advanceError = '';
         try {
-            const dates=sessionSchedulePayload(this.advanceSessions);
-            const first=this.advanceSessions[0];
-            await this.api.advanceWeek(this.data.bracket.bracketId, this.advancePlan.weekId, null, {
-                revision:this.advancePlan.revision,
-                nextStartsNow:!!first && first.startInput===sessionDateInput(first.opensAt),
-                sessions:this.advanceSessions.map((row,i)=>({weekId:row.weekId,opensAt:dates[i].opensAt,closesAt:dates[i].closesAt}))
-            });
+            const plan = this.advancePlan;
+            if (plan.noTimer) {
+                await this.api.advanceWeek(this.data.bracket.bracketId, plan.weekId, null);
+            } else {
+                const dates = sessionSchedulePayload(this.advanceSessions);
+                const first = this.advanceSessions[0];
+                await this.api.advanceWeek(this.data.bracket.bracketId, plan.weekId, null, {
+                    revision: plan.revision,
+                    nextStartsNow: !!first && first.startInput === sessionDateInput(first.opensAt),
+                    sessions: this.advanceSessions.map((row, i) => ({ weekId: row.weekId, opensAt: dates[i].opensAt, closesAt: dates[i].closesAt }))
+                });
+            }
             this.advanceWeekDialog?.nativeElement.close();
             await this.refresh();
             this.notice = 'Voting session advanced.';

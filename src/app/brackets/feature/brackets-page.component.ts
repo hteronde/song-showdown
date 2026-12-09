@@ -3,7 +3,7 @@ import { SessionDateFieldsComponent } from '../ui/session-date-fields.component'
 import { ResumeBracketDialogComponent } from '../ui/resume-bracket-dialog.component';
 import { BracketEmailComposerComponent } from '../ui/bracket-email-composer.component';
 import { AuthApiService } from '../../auth/data-access/auth-api.service';
-import { apiErrorMessage } from '../../shared/data-access/api-client';
+import { ApiError, apiErrorMessage } from '../../shared/data-access/api-client';
 import { BracketFieldErrors, enteredSongCount, validateBracketSettings } from '../state/bracket-settings';
 import { canReorderSong, reorderSong, seedGroupSongs, seedAssignmentError } from '../state/song-editing';
 import { ParticipantEditor } from '../state/participant-editor';
@@ -16,6 +16,8 @@ import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild 
 import { FormsModule } from '@angular/forms';
 import { BracketsApiService, InvitationParticipant, SpotifyTrack, YouTubeVideo } from '../data-access/brackets-api.service';
 import { SessionPlaylist, BracketSession, BracketSessionsData, BracketInput, BracketParticipant, BracketRecord, BracketSong, TiebreakerOption, RandomizationMode } from '../data-access/bracket.model';
+type RestartSchedule = { startAt: string; finaleAt: string | null };
+
 @Component({
     selector: 'app-brackets-page', standalone: true, imports: [RouterLink, SessionDateFieldsComponent, ResumeBracketDialogComponent, CommonModule, FormsModule, BracketEmailComposerComponent],
     templateUrl: './brackets-page.component.html', styleUrls: ['./brackets-page.component.css']
@@ -770,8 +772,8 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
     }
     modalSaving = '';
     modalErrors: Record<string, string> = {};
-    private modalRetry: (() => Promise<void>) | null = null;
-    private async persistModalPatch(patch: Record<string, unknown>, resetHistory = false): Promise<void> {
+    private modalRetry: ((schedule?: RestartSchedule) => Promise<void>) | null = null;
+    private async persistModalPatch(patch: Record<string, unknown>, resetHistory = false, schedule?: RestartSchedule): Promise<void> {
         if (!this.editingId) {
             const result = await this.bracketsApi.saveDraft(null, { title: this.title, artist: this.artist, ...patch });
             this.editingId = result.bracketId;
@@ -795,9 +797,15 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             this.sessionStoredDraft = true;
         }
         else {
-            await this.bracketsApi.update(this.editingId, { ...stored, ...scoped, anonymous: !!stored.anonymous, startAt: stored.startAt ?? '', resetHistory } as BracketInput);
+            await this.bracketsApi.update(this.editingId, { ...stored, ...scoped, anonymous: !!stored.anonymous, startAt: stored.startAt ?? '', resetHistory, ...schedule } as BracketInput);
             const fresh = await this.bracketsApi.getSessions(this.editingId);
             this.setSessionData(fresh);
+            if (schedule) {
+                this.startAt = this.toLocalInput(schedule.startAt);
+                this.finaleDate = schedule.finaleAt ?? '';
+                this.scheduleBaseline = this.currentSessionSettings();
+                this.lastPreviewTimingKey = sessionTimingKey(this.scheduleBaseline);
+            }
             this.editingStatus = fresh.status;
             const freshBracket = await this.bracketsApi.get(this.editingId);
             this.songs = this.songs.map(song => {
@@ -812,13 +820,13 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             this.syncSongs();
         }
     }
-    private async saveModalSettings(key: string, label: string, patch: Record<string, unknown>, dialog: HTMLDialogElement | undefined, after?: () => void, reset = false): Promise<void> {
+    private async saveModalSettings(key: string, label: string, patch: Record<string, unknown>, dialog: HTMLDialogElement | undefined, after?: () => void, reset = false, schedule?: RestartSchedule): Promise<void> {
         if (this.modalSaving)
             return;
         this.modalSaving = key;
         this.modalErrors[key] = '';
         try {
-            await this.persistModalPatch(patch, reset);
+            await this.persistModalPatch(patch, reset, schedule);
             after?.();
             const snapshot = this.songSettingsSnapshot;
             if (snapshot) {
@@ -839,7 +847,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         }
         catch (error) {
             if (this.offerHistoryReset(error, 'modal'))
-                this.modalRetry = () => this.saveModalSettings(key, label, patch, dialog, after, true);
+                this.modalRetry = newSchedule => this.saveModalSettings(key, label, patch, dialog, after, true, newSchedule);
             else
                 this.modalErrors[key] = this.message(error);
         }
@@ -969,12 +977,56 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         startInput: string;
         endInput: string;
     }> = [];
-    sessionsNoTimer = false;
     sessionsPaused = false;
     sessionsSaving = false;
     sessionsError = '';
     sessionsNotice = '';
     get onlineSessions(): typeof this.sessions { return this.sessions.filter(session => !session.isFinale); }
+    get revertibleSessions(): BracketSession[] {
+        if (this.editingStatus !== 'active' || this.sessionsPaused || this.sessionSettingsNeedSaving)
+            return [];
+        const sessions: BracketSession[] = [];
+        for (const session of this.savedSessions) {
+            if (!session.isFinale && (session.state === 'Decided' || session.state === 'Awaiting results'))
+                sessions.push(session);
+            if (session.state !== 'Decided')
+                break;
+        }
+        return sessions;
+    }
+    get revertibleSessionIds(): number[] { return this.revertibleSessions.map(session => session.weekId); }
+    @ViewChild('revertSessionDialog') private revertSessionDialog?: ElementRef<HTMLDialogElement>;
+    revertTarget: BracketSession | null = null;
+    revertSessionError = '';
+    openRevertSession(session: BracketSession): void {
+        if (this.sessionsSaving || !this.revertibleSessionIds.includes(session.weekId))
+            return;
+        this.revertTarget = session;
+        this.revertSessionError = '';
+        this.revertSessionDialog?.nativeElement.showModal();
+    }
+    async confirmRevertSession(): Promise<void> {
+        if (!this.editingId || !this.revertTarget || this.sessionsSaving)
+            return;
+        this.sessionsSaving = true;
+        this.revertSessionError = '';
+        try {
+            const sessionNumber = this.revertTarget.weekNumber;
+            const data = await this.bracketsApi.revertSession(this.editingId, this.sessionsRevision, this.revertTarget.weekId);
+            this.setSessionData(data);
+            this.startAt = data.startAt ? this.toLocalInput(data.startAt) : '';
+            this.editingStatus = data.status;
+            this.scheduleBaseline = this.currentSessionSettings();
+            this.lastPreviewTimingKey = sessionTimingKey(this.scheduleBaseline);
+            this.revertSessionDialog?.nativeElement.close();
+            this.showSessionToast(`Session ${sessionNumber} reopened for voting.`, 'success');
+        } catch (error) {
+            this.revertSessionError = this.message(error);
+        } finally {
+            this.sessionsSaving = false;
+            this.changeDetector.markForCheck();
+        }
+    }
     get finaleSessionSummary(): {
         roundRange: string;
         matchupCount: number;
@@ -1004,7 +1056,6 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         }
         else
             this.sessions = this.sessions.map(session => ({ ...session, isFinale: settings.finaleRound != null && session.roundNumber >= settings.finaleRound, state: session.state === 'Decided' ? 'Decided' : settings.finaleRound != null && session.roundNumber >= settings.finaleRound ? 'Finale' : session.state === 'Finale' ? 'Upcoming' : session.state }));
-        this.sessionsNoTimer = this.noSessionTimer;
         this.sessionsError = '';
         this.sessionsNotice = '';
     }
@@ -1026,7 +1077,6 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         this.sessionsEffectiveAt = data.effectiveAt ? new Date(data.effectiveAt) : new Date();
         this.sessions = sessionEditorRows(data.sessions);
         this.sessionsRevision = data.revision;
-        this.sessionsNoTimer = data.noTimer;
         this.sessionsPaused = data.paused;
     }
     sessionModalOpen = false;
@@ -1156,7 +1206,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         this.submitBracketDialog.nativeElement.close();
         await this.save(false, true);
     }
-    async save(resetHistory = false, confirmed = false): Promise<void> {
+    async save(resetHistory = false, confirmed = false, schedule?: RestartSchedule): Promise<void> {
         if (this.saving || this.sessionsSaving)
             return;
         this.error = '';
@@ -1195,7 +1245,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         this.saving = true;
         try {
             const sessionDurationMinutes = durationMinutes(this.durationValue, this.durationUnit);
-            const body: BracketInput = { seedingSize: this.useSeeds ? this.seedingSize : null, logoUrl: this.logoUrl.trim() || null, finaleAt: this.finaleDate || null, finaleStartRound: this.finaleStartRound, resetHistory, automaticEmailsDisabled: this.automaticEmailsDisabled, votingReminderHours: this.votingReminderHoursToSave, anonymous: this.anonymous, randomizationMode: this.randomizationMode, title: this.title, artist: this.artist, songCount: this.songCount, songList: this.songList, songs: this.songs, sessionPlaylists: this.sessionPlaylistsPayload(), participantIds: this.participantIds, participantRoles: this.participantRoles, startAt: new Date(this.startAt).toISOString(), songsPerSession: this.songsPerSession, tiebreakerOption: this.tiebreakerOption, sessionDurationMinutes: this.noSessionTimer ? null : sessionDurationMinutes, sessionSchedule: this.changedSessionSchedule(), sessionScheduleRevision: this.savedSessions.length ? this.sessionsRevision : undefined };
+            const body: BracketInput = { seedingSize: this.useSeeds ? this.seedingSize : null, logoUrl: this.logoUrl.trim() || null, finaleAt: this.finaleDate || null, finaleStartRound: this.finaleStartRound, resetHistory, automaticEmailsDisabled: this.automaticEmailsDisabled, votingReminderHours: this.votingReminderHoursToSave, anonymous: this.anonymous, randomizationMode: this.randomizationMode, title: this.title, artist: this.artist, songCount: this.songCount, songList: this.songList, songs: this.songs, sessionPlaylists: this.sessionPlaylistsPayload(), participantIds: this.participantIds, participantRoles: this.participantRoles, startAt: new Date(this.startAt).toISOString(), songsPerSession: this.songsPerSession, tiebreakerOption: this.tiebreakerOption, sessionDurationMinutes: this.noSessionTimer ? null : sessionDurationMinutes, sessionSchedule: schedule ? undefined : this.changedSessionSchedule(), sessionScheduleRevision: this.savedSessions.length ? this.sessionsRevision : undefined, ...schedule };
             const wasEditing = this.editingId !== null;
             const result = wasEditing ? await this.bracketsApi.update(this.editingId!, body) : await this.bracketsApi.create(body);
             this.saving = false;
@@ -1214,21 +1264,42 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
     @ViewChild('historyResetDialog')
     historyResetDialog?: ElementRef<HTMLDialogElement>;
     resetWarning = '';
+    resetRequiresNewStart = false;
+    resetStartAt = '';
+    resetFinaleDate = '';
+    resetScheduleError = '';
     pendingResetAction: 'bracket' | 'song' | 'remove' | 'order' | 'modal' | null = null;
     private offerHistoryReset(error: unknown, action: 'bracket' | 'song' | 'remove' | 'order' | 'modal'): boolean {
         if (!(error instanceof Error) || !('requiresReset' in error) || !error.requiresReset)
             return false;
         this.resetWarning = error.message;
+        this.resetRequiresNewStart = error instanceof ApiError && error.details['requiresNewStart'] === true;
+        this.resetStartAt = '';
+        this.resetFinaleDate = this.finaleDate;
+        this.resetScheduleError = '';
         this.pendingResetAction = action;
         this.historyResetDialog?.nativeElement.showModal();
         return true;
     }
     cancelHistoryReset(): void { this.modalRetry = null; this.pendingResetAction = null; this.historyResetDialog?.nativeElement.close(); }
     async confirmHistoryReset(): Promise<void> {
+        let schedule: RestartSchedule | undefined;
+        if (this.resetRequiresNewStart) {
+            const start = new Date(this.resetStartAt);
+            if (!(start.getTime() > Date.now()) || this.resetStartAt === this.startAt) {
+                this.resetScheduleError = 'Choose a new future start date and time for Session 1.';
+                return;
+            }
+            if (this.finaleStartRound !== null && (!this.resetFinaleDate || this.resetFinaleDate < this.resetStartAt.slice(0, 10))) {
+                this.resetScheduleError = 'Choose a finale date on or after the new start date.';
+                return;
+            }
+            schedule = { startAt: start.toISOString(), finaleAt: this.resetFinaleDate || null };
+        }
         const action = this.pendingResetAction, retry = this.modalRetry;
         this.cancelHistoryReset();
         if (action === 'bracket')
-            await this.save(true);
+            await this.save(true, false, schedule);
         else if (action === 'song')
             await this.addSong(true);
         else if (action === 'remove')
@@ -1236,7 +1307,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         else if (action === 'order')
             await this.saveSongOrder(true);
         else if (action === 'modal' && retry)
-            await retry();
+            await retry(schedule);
     }
     pauseSavingId: number | null = null;
     @ViewChild(ResumeBracketDialogComponent) resumeDialog?: ResumeBracketDialogComponent;

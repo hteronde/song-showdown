@@ -134,7 +134,18 @@ export async function getAdvanceWeekPlan(c,bracketId,groupId,lock=false) {
   const schedule=await getManagedSessions(c,bracketId,groupId,lock);
   const sessions=schedule.sessions.filter(row=>row.weekNumber>week.weekNumber && !row.isFinale)
     .map(row=>({...row,opensAt:Number(row.weekId)===Number(nextOnline?.weekId)?new Date().toISOString():row.opensAt}));
-  return {revision:schedule.revision,sessions,weekId:Number(week.weekId),weekNumber:Number(week.weekNumber),nextWeekId:nextOnline?Number(nextOnline.weekId):null,nextWeekNumber:nextOnline?Number(nextOnline.weekNumber):null,nextClosesAt:nextOnline?.closesAt??null,noTimer:b.session_duration_minutes==null};
+  const noTimer=b.session_duration_minutes==null;
+  const [waitingOn]=!lock ? await c.execute(`
+    SELECT u.user_id AS userId,u.display_name AS displayName
+    FROM bracket_members bm JOIN users u ON u.user_id=bm.user_id AND u.group_id=bm.group_id
+    WHERE bm.bracket_id=? AND bm.invitation_status='accepted' AND bm.non_finale_participant=TRUE
+      AND EXISTS (SELECT 1 FROM matchups m
+        WHERE m.bracket_id=bm.bracket_id AND m.week_id=? AND m.winner_entry_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM votes v WHERE v.bracket_id=m.bracket_id AND v.matchup_id=m.matchup_id
+            AND v.user_id=bm.user_id AND v.submitted_at IS NOT NULL
+            AND v.selected_entry_id IN (m.song_a_entry_id,m.song_b_entry_id)))
+    ORDER BY u.display_name,u.user_id`,[bracketId,week.weekId]) : [[]];
+  return {revision:schedule.revision,sessions,weekId:Number(week.weekId),weekNumber:Number(week.weekNumber),nextWeekId:nextOnline?Number(nextOnline.weekId):null,nextWeekNumber:nextOnline?Number(nextOnline.weekNumber):null,nextClosesAt:nextOnline?.closesAt??null,noTimer,waitingOn};
 }
 export function parseNextSessionEnd(input,plan,now=new Date()) {
   if(plan.nextWeekId==null)return null;

@@ -21,7 +21,7 @@ import {saveBracketParticipants} from './bracket-participants.mjs';
 import {getSessionPlaylists,saveSessionPlaylists,getSessionPlaylistMatchups,updateBracketSessionPlaylists} from './session-playlists.mjs';
 import { readJson } from './request-json.mjs';
 import {duplicateBracket} from './duplicate-bracket.mjs';
-import {getManagedSessions,saveManagedSessions,applySubmittedSessionSchedule} from './session-management.mjs';
+import {getManagedSessions,saveManagedSessions,applySubmittedSessionSchedule,revertManagedSession} from './session-management.mjs';
 import {closeFullyVotedWeeks,finalizeClosedMatchups,openNextUntimedWeeks,priorSessionsReadySql,getAdvanceWeekPlan,advanceWeek} from './session-progression.mjs';
 import { saveBracketDraft, saveDraftSessionSettings, restoreBracketDraft, bracketListRecord, saveUndrawnBracketRandomization } from './bracket-drafts.mjs';
 import { parseSeedingSize, validateAssignedSeeds, seededOrder } from './bracket-seeding.mjs';
@@ -30,7 +30,7 @@ import { parseFinalePlan, awaitingFinaleSql } from './finale-plan.mjs';
 import { shuffled, randomizationModes, randomizeReadyRounds, readyRoundSql } from './round-randomization.mjs';
 import { applyBallotPrivacy } from './ballot-privacy.mjs';
 import { getBracketAlbums, resolveSongAlbums, saveBracketAlbum, removeBracketAlbum } from './bracket-albums.mjs';
-import { canPreserveBracketStructure, applyLiveBracketEdit } from './live-bracket-edit.mjs';
+import { canPreserveBracketStructure, hasSeedingChanges, applyLiveBracketEdit } from './live-bracket-edit.mjs';
 import { memberMatchupView } from './member-bracket-view.mjs';
 import { loadAdminBallots, saveAdminBallots, getBallotEditingRound, roundAllowsBallotEditing, correctedWinner, correctedTieMethod } from './admin-ballots.mjs';
 import { setBracketPaused, getResumeSchedule, resumeWithSchedule } from './bracket-pause.mjs';
@@ -594,6 +594,20 @@ const server = createServer(async (request, response) => {
         catch(error){await connection.rollback();send(error.status||500,{error:error.status?error.message:'Could not save session playlists.'});}
         finally{connection.release();}return;
       }
+      const revertSessionRoute=url.pathname.match(/^\/api\/admin\/brackets\/(\d+)\/sessions\/revert$/);
+      if(revertSessionRoute && request.method==='POST') {
+        const input=await readJson(request),connection=await pool.getConnection();
+        try {
+          await connection.beginTransaction();
+          const result=await revertManagedSession(connection,Number(revertSessionRoute[1]),groupId,input);
+          await connection.commit();
+          send(200,result);
+        } catch(error) {
+          await connection.rollback();
+          send(error.status||500,{error:error.status?error.message:'Could not revert the session.'});
+        } finally { connection.release(); }
+        return;
+      }
       const sessionsRoute=url.pathname.match(/^\/api\/admin\/brackets\/(\d+)\/sessions$/);
       if(sessionsRoute && ['GET','PUT'].includes(request.method)) {
         const bracketId=Number(sessionsRoute[1]);
@@ -684,6 +698,7 @@ const server = createServer(async (request, response) => {
         try {
           await connection.beginTransaction();
           const existingSongIds=new Map();
+          let restartSeededSchedule=false;
           let sessionPlaylists=input.sessionPlaylists;
           if (id) {
             const [exists]=await connection.execute('SELECT * FROM brackets WHERE bracket_id=? AND group_id=? FOR UPDATE',[id,groupId]);
@@ -715,7 +730,21 @@ const server = createServer(async (request, response) => {
             }
             if(seedError){if(unchangedLegacySeeds)seeds=assignSongSeeds(titles.map(()=>({})));else throw seedError;}
             const [activity]=await connection.execute('SELECT (SELECT COUNT(*) FROM votes WHERE bracket_id=?) + (SELECT COUNT(*) FROM bracket_finale_sessions WHERE bracket_id=?) + (SELECT COUNT(*) FROM matchups WHERE bracket_id=? AND winner_entry_id IS NOT NULL) AS total',[id,id,id]);
-            if (Number(activity[0].total)>0 && input.resetHistory!==true) { await connection.rollback(); send(409,{requiresReset:true,error:'Changing the start date, matchup grouping, randomization option, seeding, or tournament field requires rebuilding the bracket. This will clear all recorded votes, results, and Finale Mode progress. Other settings can be changed while preserving voting history.'}); return; }
+            const hasHistory=Number(activity[0].total)>0;
+            restartSeededSchedule=hasHistory && hasSeedingChanges(exists[0],existingEntries,liveInput);
+            if (restartSeededSchedule) {
+              const newStart=new Date(input.startAt).getTime();
+              const oldStart=new Date(exists[0].start_at).getTime();
+              if (input.resetHistory!==true || !(newStart>Date.now()) || Math.floor(newStart/60000)===Math.floor(oldStart/60000)) {
+                await connection.rollback();
+                send(409,{requiresReset:true,requiresNewStart:true,error:'Changing seeds requires a rebuild. Choose a new future start date and time for Session 1 before clearing votes, results, and Finale Mode progress.'});
+                return;
+              }
+            } else if (hasHistory && input.resetHistory!==true) {
+              await connection.rollback();
+              send(409,{requiresReset:true,error:'Changing the start date, matchup grouping, randomization option, seeding, or tournament field requires rebuilding the bracket. This will clear all recorded votes, results, and Finale Mode progress. Other settings can be changed while preserving voting history.'});
+              return;
+            }
             if (input.resetHistory===true) {
               await connection.execute('DELETE FROM votes WHERE bracket_id=?',[id]);
               await connection.execute('DELETE FROM bracket_finale_sessions WHERE bracket_id=?',[id]);
@@ -791,7 +820,7 @@ const server = createServer(async (request, response) => {
           }
           for(let r=0;r<roundCount-1;r++) for(let i=0;i<matchIdsByRound[r].length;i++) await connection.execute('UPDATE matchups SET next_matchup_id=?,next_slot=? WHERE matchup_id=?',[matchIdsByRound[r+1][Math.floor(i/2)],i%2===0?'A':'B',matchIdsByRound[r][i]]);
           if(randomSettings.mode!=='none') await connection.execute('UPDATE bracket_rounds SET randomized_at=NOW(6) WHERE bracket_id=? AND round_number=1',[id]);
-          await applySubmittedSessionSchedule(connection,id,groupId,input.sessionSchedule,{allowCompleted:authenticatedUser.user_role==='super'});
+          if (!restartSeededSchedule) await applySubmittedSessionSchedule(connection,id,groupId,input.sessionSchedule,{allowCompleted:authenticatedUser.user_role==='super'});
               await saveSessionPlaylists(connection,id,sessionPlaylists);
           await saveBracketRoles(connection,id,participants,input.participantRoles,authenticatedUser.user_role==='super');
               await connection.commit(); const invitations=await sendInvitations(pool,id); send(isUpdate?200:201,{bracketId:id,saved:true,invitations}); return;

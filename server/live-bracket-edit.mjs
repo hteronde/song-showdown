@@ -1,8 +1,12 @@
 import { isolateBracketSong } from './bracket-song-ownership.mjs';
 const minute=value=>value?Math.floor(new Date(value).getTime()/60000):null;
+export function hasSeedingChanges(bracket,entries,input) {
+  const oldSize=bracket.seeding_size??null;
+  const newSize=input.seedingSize===undefined?oldSize:input.seedingSize;
+  return oldSize!==newSize || (!!newSize && entries.some((entry,i)=>Number(entry.assigned_seed)!==Number(input.songs?.[i]?.assignedSeed)));
+}
 export function canPreserveBracketStructure(bracket,entries,input) {
-  return (bracket.seeding_size??null)===(input.seedingSize===undefined?bracket.seeding_size??null:input.seedingSize)
-    && (!(bracket.seeding_size??input.seedingSize) || entries.every((entry,i)=>Number(entry.assigned_seed)===Number(input.songs?.[i]?.assignedSeed)))
+  return !hasSeedingChanges(bracket,entries,input)
     && (bracket.randomization_mode??'none')===(input.randomizationMode??bracket.randomization_mode??'none') && entries.length===Number(input.songCount) && Number(bracket.songs_per_session)===Number(input.songsPerSession)
     && minute(bracket.start_at)===minute(input.startAt)
     && entries.every((entry,i)=>input.songs?.[i]?.bracketSongId!=null
