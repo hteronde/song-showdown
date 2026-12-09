@@ -37,6 +37,24 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             this.location.replaceState(`/manage/brackets/${id}/edit`);
     }
     get pageMode(): 'list' | 'add' | 'edit' { return this.route.snapshot.data['pageMode'] ?? 'list'; }
+    readonly wizardSteps = [
+        'Bracket details',
+        'Songs',
+        'Matchup and voting rules',
+        'Sessions',
+        'Participants and emails',
+        'Playlists'
+    ];
+    wizardStep = 0;
+    @ViewChild('bracketForm') private bracketForm?: ElementRef<HTMLElement>;
+    goToWizardStep(step: number): void {
+        if (this.pageMode !== 'add' || step === this.wizardStep)
+            return;
+        this.wizardStep = step;
+        requestAnimationFrame(() => {
+            this.bracketForm?.nativeElement.querySelector<HTMLElement>('.bracket-form-section:not([hidden]) > h3')?.focus();
+        });
+    }
     private routeSubscription?: Subscription;
     private readController = new AbortController();
     formOpen = false;
@@ -158,12 +176,10 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         songCount: number;
         useSeeds: boolean;
         seedingSize: number;
-        randomizationMode: RandomizationMode;
-        tiebreakerOption: TiebreakerOption;
         seeds: Map<number, number | null>;
     } | null = null;
     openSongsManager(): void {
-        this.songSettingsSnapshot = { songCount: this.songCount, useSeeds: this.useSeeds, seedingSize: this.seedingSize, randomizationMode: this.randomizationMode, tiebreakerOption: this.tiebreakerOption, seeds: new Map(this.songs.filter(song => song.bracketSongId != null).map(song => [song.bracketSongId!, song.assignedSeed ?? null])) };
+        this.songSettingsSnapshot = { songCount: this.songCount, useSeeds: this.useSeeds, seedingSize: this.seedingSize, seeds: new Map(this.songs.filter(song => song.bracketSongId != null).map(song => [song.bracketSongId!, song.assignedSeed ?? null])) };
         this.modalErrors['songs'] = '';
         this.songsManagerDialog?.nativeElement.showModal();
     }
@@ -175,9 +191,6 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             this.songCount = saved.songCount;
             this.useSeeds = saved.useSeeds;
             this.seedingSize = saved.seedingSize;
-            this.randomizationMode = saved.randomizationMode;
-            this.randomizeSongs = saved.randomizationMode !== 'none';
-            this.tiebreakerOption = saved.tiebreakerOption;
             this.songs = this.songs.map(song => song.bracketSongId != null && saved.seeds.has(song.bracketSongId) ? { ...song, assignedSeed: saved.seeds.get(song.bracketSongId)! } : song);
             this.updateSessionPreview();
         }
@@ -459,6 +472,13 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
     isSuper = false;
     participantRoles: Record<number,'member'|'commissioner'> = {};
     invitations: InvitationParticipant[] = [];
+    get pendingInvitationCount(): number {
+        const byUser = new Map(this.invitations.map(invitation => [invitation.userId, invitation]));
+        return this.participantIds.filter(id => {
+            const invitation = byUser.get(id);
+            return !invitation || (invitation.status === 'pending' && !invitation.sentAt);
+        }).length;
+    }
     invitationNotice = '';
     invitationSending = false;
     async loadInvitations(): Promise<void> {
@@ -564,32 +584,32 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
     }): number { return round.roundNumber; }
     songsPerSession = 2;
     noSessionTimer = false;
-    randomizeSongs = false;
     randomizationMode: RandomizationMode = 'none';
-    randomizationDraft: 'round1' | 'each_round' = 'round1';
+    randomizationDraft: RandomizationMode = 'none';
+    get randomizeSongs(): boolean { return this.randomizationMode !== 'none'; }
+    readonly drawLabels: Record<RandomizationMode, string> = {
+        none: 'Manual order',
+        round1: 'Randomize first round',
+        each_round: 'Randomize each round'
+    };
     @ViewChild('randomizationDialog')
     randomizationDialog?: ElementRef<HTMLDialogElement>;
-    toggleRandomization(checked: boolean): void {
-        if (!checked) {
-            this.randomizationMode = 'none';
-            this.randomizeSongs = false;
-            return;
-        }
-        this.openRandomizationOptions();
-    }
     openRandomizationOptions(): void {
         this.modalErrors['randomization'] = '';
-        this.randomizationDraft = this.randomizationMode === 'each_round' ? 'each_round' : 'round1';
+        this.randomizationDraft = this.randomizationMode;
         this.randomizationDialog?.nativeElement.showModal();
     }
     async saveRandomizationOptions(): Promise<void> {
         const mode = this.randomizationDraft;
-        await this.saveModalSettings('randomization', 'Randomization', { randomizationMode: mode }, this.randomizationDialog?.nativeElement, () => { this.randomizationMode = mode; this.randomizeSongs = true; });
+        if (mode === this.randomizationMode) {
+            this.cancelRandomizationOptions();
+            return;
+        }
+        await this.saveModalSettings('randomization', 'Matchup draw', { randomizationMode: mode }, this.randomizationDialog?.nativeElement, () => { this.randomizationMode = mode; });
     }
     cancelRandomizationOptions(): void {
         if (this.modalSaving)
             return;
-        this.randomizeSongs = this.randomizationMode !== 'none';
         this.randomizationDialog?.nativeElement.close();
     }
     automaticEmailsDisabled = false;
@@ -630,6 +650,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         if (this.error)
             return;
         if (this.pageMode === 'add') {
+            this.wizardStep = 0;
             this.resetForm();
             this.formOpen = true;
         }
@@ -688,7 +709,6 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             this.sessionsError = '';
             this.sessionsNotice = '';
             this.randomizationMode = item.randomizationMode ?? 'none';
-            this.randomizeSongs = this.randomizationMode !== 'none';
             this.automaticEmailsDisabled = !!item.automaticEmailsDisabled;
             this.votingReminderHours = item.votingReminderHours ?? null;
             this.sendVotingReminders = this.votingReminderHours !== null;
@@ -809,10 +829,6 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
                     if (patch['seedingSize'] !== null)
                         snapshot.seedingSize = Number(patch['seedingSize']);
                 }
-                if (patch['randomizationMode'] !== undefined)
-                    snapshot.randomizationMode = patch['randomizationMode'] as RandomizationMode;
-                if (patch['tiebreakerOption'] !== undefined)
-                    snapshot.tiebreakerOption = patch['tiebreakerOption'] as TiebreakerOption;
                 if (Array.isArray(patch['songs']))
                     snapshot.seeds = new Map(this.songs.filter(song => song.bracketSongId != null).map(song => [song.bracketSongId!, song.assignedSeed ?? null]));
             }
@@ -833,7 +849,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         }
     }
     saveSongSettings(): Promise<void> {
-        return this.saveModalSettings('songs', 'Song Settings', { songCount: this.songCount, seedingSize: this.useSeeds ? this.seedingSize : null, randomizationMode: this.randomizationMode, tiebreakerOption: this.tiebreakerOption, songs: this.songs }, this.songsManagerDialog?.nativeElement);
+        return this.saveModalSettings('songs', 'Song Settings', { songCount: this.songCount, seedingSize: this.useSeeds ? this.seedingSize : null, tiebreakerOption: this.tiebreakerOption, songs: this.songs }, this.songsManagerDialog?.nativeElement);
     }
     sessionPlaylists: SessionPlaylist[] = [];
     playlistDraft: SessionPlaylist[] = [];
@@ -964,6 +980,12 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         matchupCount: number;
     } | null { return summarizeFinaleSessions(this.sessions); }
     get displayedSessionCount(): number { return this.onlineSessions.length + (this.finaleSessionSummary ? 1 : 0); }
+    get projectedSessionCount(): number {
+        if (this.sessions.length) return this.displayedSessionCount;
+        const sessions = previewSessionSchedule(this.currentSessionSettings(), [], null);
+        const onlineCount = sessions.filter(session => !session.isFinale).length;
+        return onlineCount + (onlineCount < sessions.length ? 1 : 0);
+    }
     private sessionStoredDraft = false;
     private savedSessions: BracketSession[] = [];
     private scheduleBaseline: SessionSettings | null = null;
@@ -1093,13 +1115,18 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         this.success = '';
         this.showValidationErrors = false;
         this.fieldErrors = {};
-        if (this.votingReminderError) return;
+        if (this.votingReminderError) {
+            this.goToWizardStep(4);
+            return;
+        }
         if (!this.artist.trim()) {
             this.error = 'Theme is required to save a draft.';
+            this.goToWizardStep(0);
             return;
         }
         if(this.participantIds.length && !this.participantIds.some(id=>this.participantRoles[id]==='commissioner')) {
             this.error='Select at least one participant with the Commissioner role.';
+            this.goToWizardStep(4);
             return;
         }
         this.saving = true;
@@ -1136,19 +1163,29 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         this.success = '';
         this.showValidationErrors = true;
         this.validationBannerDismissed = false;
-        if (this.votingReminderError || !this.validateFields())
+        if (!this.validateFields()) {
+            const errors = this.fieldErrors;
+            this.goToWizardStep(errors.title || errors.artist ? 0 : errors.songList ? 1 : errors.startAt ? 3 : 4);
             return;
+        }
+        if (this.votingReminderError) {
+            this.goToWizardStep(4);
+            return;
+        }
         if (!!this.finaleDate !== (this.finaleStartRound !== null)) {
             this.error = 'Choose both a Finale Date and a finale starting round, or leave both unset.';
+            this.goToWizardStep(3);
             return;
         }
         const seedError = this.seedAssignmentError();
         if (seedError) {
             this.error = seedError;
+            this.goToWizardStep(2);
             return;
         }
         if (this.finaleStartRound !== null && this.finaleStartRound > Math.log2(this.songCount)) {
             this.error = 'Choose a finale round available for this song count.';
+            this.goToWizardStep(3);
             return;
         }
         if (!confirmed && !resetHistory) {
@@ -1308,7 +1345,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         if (!this.participantIds.some(id=>this.participantRoles[id]==='commissioner'))this.fieldErrors.participants='Select at least one participant with the Commissioner role.';
         return Object.keys(this.fieldErrors).length === 0;
     }
-    private resetForm(): void { this.updateSpotifyQuery(''); this.resetYouTubeLookup(); this.participantRoles = {}; this.invitations = []; this.invitationNotice = ''; this.editingId = null; this.sessionPlaylists = []; this.playlistDraft = []; this.sessionStoredDraft = false; this.savedSessions = []; this.scheduleBaseline = null; this.lastPreviewTimingKey = ''; this.sessions = []; this.sessionsError = ''; this.sessionsNotice = ''; this.sessionsRevision = ''; this.editingStatus = null; this.useSeeds = false; this.seedingSize = 4; this.randomizationMode = 'none'; this.randomizeSongs = false; this.anonymous = false; this.automaticEmailsDisabled = false; this.sendVotingReminders = false; this.votingReminderHours = null; this.tiebreakerOption = 'admin_pick'; this.title = ''; this.artist = ''; this.logoUrl = ''; this.songCount = 16; this.songList = ''; this.songs = []; this.songDraft = this.emptySong(); this.songError = ''; this.participantIds = []; this.startAt = ''; this.finaleDate = ''; this.finaleStartRound = null; this.songsPerSession = 2; this.noSessionTimer = false; this.durationValue = 1; this.durationUnit = 'weeks'; this.error = ''; this.success = ''; this.showValidationErrors = false; this.fieldErrors = {}; }
+    private resetForm(): void { this.updateSpotifyQuery(''); this.resetYouTubeLookup(); this.participantRoles = {}; this.invitations = []; this.invitationNotice = ''; this.editingId = null; this.sessionPlaylists = []; this.playlistDraft = []; this.sessionStoredDraft = false; this.savedSessions = []; this.scheduleBaseline = null; this.lastPreviewTimingKey = ''; this.sessions = []; this.sessionsError = ''; this.sessionsNotice = ''; this.sessionsRevision = ''; this.editingStatus = null; this.useSeeds = false; this.seedingSize = 4; this.randomizationMode = 'none'; this.anonymous = false; this.automaticEmailsDisabled = false; this.sendVotingReminders = false; this.votingReminderHours = null; this.tiebreakerOption = 'admin_pick'; this.title = ''; this.artist = ''; this.logoUrl = ''; this.songCount = 16; this.songList = ''; this.songs = []; this.songDraft = this.emptySong(); this.songError = ''; this.participantIds = []; this.startAt = ''; this.finaleDate = ''; this.finaleStartRound = null; this.songsPerSession = 2; this.noSessionTimer = false; this.durationValue = 1; this.durationUnit = 'weeks'; this.error = ''; this.success = ''; this.showValidationErrors = false; this.fieldErrors = {}; }
     private setDuration(minutes: number): void {
         if (minutes % 10080 === 0) {
             this.durationUnit = 'weeks';
