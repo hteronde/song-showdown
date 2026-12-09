@@ -81,7 +81,20 @@
         </ng-container>
         <section aria-label="Website">
           <div class="side-label admin-nav-label">WEBSITE</div>
-          <a class="bracket-link sidebar-feedback-link" routerLink="/site-feedback" routerLinkActive="active" ariaCurrentWhenActive="page" aria-label="Site Feedback"><span class="bracket-icon" aria-hidden="true">✎</span><span>Site Feedback</span></a>
+          <div class="sidebar-feedback">
+            <div class="sidebar-feedback-row" [class.active]="activePage === 'feedback'">
+              <a class="bracket-link sidebar-feedback-link" routerLink="/site-feedback" routerLinkActive="active"
+                [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page" aria-label="Site Feedback"
+                (click)="feedbackExpanded = false"><span class="bracket-icon" aria-hidden="true">✎</span><span>Site Feedback</span></a>
+              <button *ngIf="isAdmin()" class="history-expand" type="button" aria-label="Site Feedback pages"
+                aria-controls="sidebar-feedback-pages" [attr.aria-expanded]="feedbackExpanded"
+                (click)="feedbackExpanded = !feedbackExpanded"></button>
+            </div>
+            <ul *ngIf="isAdmin()" id="sidebar-feedback-pages" class="sidebar-history-brackets" [hidden]="!feedbackExpanded">
+              <li><a routerLink="/site-feedback" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page" (click)="feedbackExpanded = false">Form</a></li>
+              <li><a routerLink="/site-feedback/list" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="feedbackExpanded = false">List</a></li>
+            </ul>
+          </div>
         </section>
         <div class="sidebar-bottom">
           <div class="profile-switch">

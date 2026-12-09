@@ -71,6 +71,8 @@ export class AppComponent implements OnDestroy {
     this.store.dispatch(this.historyExpanded ? HistoryActions.menuClosed() : HistoryActions.menuOpened());
   }
 
+  feedbackExpanded = false;
+
   closeHistoryMenu(): void {
     this.store.dispatch(HistoryActions.menuClosed());
   }
@@ -97,7 +99,7 @@ export class AppComponent implements OnDestroy {
 
   get activePage(): 'home' | 'feedback' | 'history' | 'users' | 'songs' | 'playlists' | 'brackets' {
     const path = this.router.url.split('?')[0];
-    if (path === '/site-feedback') return 'feedback';
+    if (path === '/site-feedback' || path.startsWith('/site-feedback/')) return 'feedback';
     if (path.startsWith('/history')) return 'history';
     if (path === '/manage/users' || path.startsWith('/manage/users/')) return 'users';
     if (path === '/manage/songs' || path.startsWith('/manage/songs/')) return 'songs';

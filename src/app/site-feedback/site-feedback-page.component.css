@@ -28,9 +28,17 @@
   cursor: pointer;
 }
 .feedback-page button:disabled { opacity: .55; cursor: default; }
-.feedback-review { margin-top: 24px; }
 .feedback-entry { margin: 0 0 10px; }
 .feedback-entry-header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
 .feedback-entry-header p { color: #625b50; font-size: 13px; }
 .feedback-message { white-space: pre-wrap; overflow-wrap: anywhere; }
 .feedback-error, .feedback-delete { color: #8e3028; }
+
+.feedback-bulk, .feedback-entry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.feedback-bulk { margin: 12px 0; }
+.feedback-entry-actions { justify-content: flex-end; }

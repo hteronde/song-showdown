@@ -24,6 +24,7 @@ const bracketAdminGuard: CanActivateFn = async () => {
   catch { return true; }
 };
 
+const loadSiteFeedbackPage = () => import('./site-feedback/site-feedback-page.component').then(module => module.SiteFeedbackPageComponent);
 const loadBracketsPage = () => import('./brackets/feature/brackets-page.component').then(module => module.BracketsPageComponent);
 const loadUsersPage = () => import('./users/feature/users-page.component').then(module => module.UsersPageComponent);
 const loadSongsPage = () => import('./songs/feature/songs-page.component').then(module => module.SongsPageComponent);
@@ -33,7 +34,9 @@ export const appRoutes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
   { path: 'brackets/:bracketId/analysis', pathMatch: 'full', redirectTo: 'brackets/:bracketId' },
   { path: 'brackets/:bracketId', component: BracketInvitationPageComponent },
-  { path: 'site-feedback', title: 'Site Feedback', loadComponent: () => import('./site-feedback/site-feedback-page.component').then(module => module.SiteFeedbackPageComponent) },
+  { path: 'site-feedback/archived', title: 'Archived Feedback', loadComponent: loadSiteFeedbackPage, canActivate: [adminGuard], data: { view: 'archive' } },
+  { path: 'site-feedback/list', title: 'Submitted Feedback', loadComponent: loadSiteFeedbackPage, canActivate: [adminGuard], data: { view: 'list' } },
+  { path: 'site-feedback', title: 'Site Feedback', loadComponent: loadSiteFeedbackPage },
   { path: 'home', component: HomePageComponent, title: 'Welcome to The Song Showdown' },
   { path: 'brackets', pathMatch: 'full', redirectTo: 'home' },
   { path: 'history', component: HistoryPageComponent },

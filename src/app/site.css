@@ -71,8 +71,13 @@
   max-width: none;
 }
 
-.sidebar-feedback-link { text-decoration: none; }
+.sidebar-feedback { position: relative; min-width: 0; }
+.sidebar-feedback-row { display: flex; align-items: stretch; border-radius: 5px; }
+.sidebar-feedback-row.active { background: #e7e5dc; }
+.sidebar-feedback-link { flex: 1; min-width: 0; text-decoration: none; }
+.sidebar-feedback > ul { padding: 0; list-style: none; }
 @media (max-width: 720px) {
-  .sidebar .sidebar-feedback-link.bracket-link { display: flex; margin-top: 8px; }
+  .sidebar-feedback-row { margin-top: 8px; }
+  .sidebar .sidebar-feedback-link.bracket-link { display: flex; margin-top: 0; }
   .sidebar-feedback-link > span:not(.bracket-icon) { display: none; }
 }

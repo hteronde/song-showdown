@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AuthApiService } from '../auth/data-access/auth-api.service';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { apiErrorMessage, apiRequest } from '../shared/data-access/api-client';
 
 type FeedbackKind = 'complaint' | 'suggestion';
@@ -15,6 +15,7 @@ interface FeedbackEntry {
 interface FeedbackPage {
   feedback: FeedbackEntry[];
   hasMore: boolean;
+  snapshotAt: string | null;
 }
 
 const feedbackUrl = '/api/site-feedback';
@@ -22,7 +23,7 @@ const feedbackUrl = '/api/site-feedback';
 @Component({
   selector: 'app-site-feedback-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './site-feedback-page.component.html',
   styleUrl: './site-feedback-page.component.css'
 })
@@ -32,25 +33,27 @@ export class SiteFeedbackPageComponent implements OnInit, OnDestroy {
   sending = false;
   notice = '';
   formError = '';
-  isSuper = false;
+  readonly showList: boolean;
+  readonly archived: boolean;
   feedback: FeedbackEntry[] = [];
   loading = false;
   hasMore = false;
-  deletingId: number | null = null;
+  updating = false;
+  reviewNotice = '';
+  through: number | undefined;
+  private snapshotAt: string | null = null;
+  private readonly selectedIds = new Set<number>();
   reviewError = '';
   private readonly request = new AbortController();
 
-  constructor(private readonly auth: AuthApiService, private readonly changeDetector: ChangeDetectorRef) {}
+  constructor(route: ActivatedRoute, private readonly changeDetector: ChangeDetectorRef) {
+    const view = route.snapshot.data['view'];
+    this.archived = view === 'archive';
+    this.showList = this.archived || view === 'list';
+  }
 
-  async ngOnInit(): Promise<void> {
-    try {
-      const user = await this.auth.getCurrentUser(this.request.signal);
-      if (this.request.signal.aborted) return;
-      this.isSuper = user?.user_role === 'super';
-      if (this.isSuper) await this.loadFeedback();
-    } catch {
-      // The feedback form is still available if the role check cannot be refreshed.
-    }
+  ngOnInit(): void {
+    if (this.showList) void this.loadFeedback();
   }
 
   ngOnDestroy(): void {
@@ -69,7 +72,6 @@ export class SiteFeedbackPageComponent implements OnInit, OnDestroy {
       this.notice = 'Thanks for sending your feedback.';
       this.kind = '';
       this.message = '';
-      if (this.isSuper) await this.loadFeedback();
     } catch (error) {
       this.formError = apiErrorMessage(error, 'Could not send feedback.');
     } finally {
@@ -79,13 +81,22 @@ export class SiteFeedbackPageComponent implements OnInit, OnDestroy {
   }
 
   async loadFeedback(before?: number): Promise<void> {
-    if (this.loading || this.deletingId !== null) return;
+    if (this.loading || this.updating) return;
     this.loading = true;
     this.reviewError = '';
     this.changeDetector.markForCheck();
     try {
-      const query = before == null ? '' : `?before=${before}`;
-      const page = await apiRequest<FeedbackPage>(feedbackUrl + query, { signal: this.request.signal });
+      const query = new URLSearchParams();
+      if (this.archived) query.set('archived', '1');
+      if (before != null) {
+        query.set('before', String(before));
+        if (this.archived && this.snapshotAt) query.set('snapshotAt', this.snapshotAt);
+      }
+      const page = await apiRequest<FeedbackPage>(feedbackUrl + '?' + query, { signal: this.request.signal });
+      if (before == null) {
+        this.snapshotAt = page.snapshotAt;
+        this.selectAll(false);
+      }
       this.feedback = before == null ? page.feedback : [...this.feedback, ...page.feedback];
       this.hasMore = page.hasMore;
     } catch (error) {
@@ -96,17 +107,52 @@ export class SiteFeedbackPageComponent implements OnInit, OnDestroy {
     }
   }
 
-  async deleteFeedback(entry: FeedbackEntry): Promise<void> {
-    if (this.loading || this.deletingId !== null || !window.confirm('Delete this feedback submission?')) return;
-    this.deletingId = entry.feedbackId;
+  get actionLabel(): string { return this.archived ? 'Delete' : 'Archive'; }
+
+  get hasSelection(): boolean {
+    return this.through === undefined ? this.selectedIds.size > 0
+      : this.hasMore || this.feedback.some(entry => this.isSelected(entry.feedbackId));
+  }
+
+  isSelected(id: number): boolean {
+    return this.through === undefined ? this.selectedIds.has(id) : id <= this.through && !this.selectedIds.has(id);
+  }
+
+  selectAll(checked: boolean): void {
+    this.selectedIds.clear();
+    this.through = checked ? this.feedback[0]?.feedbackId : undefined;
+  }
+
+  toggleSelection(id: number, checked: boolean): void {
+    if (checked === (this.through !== undefined)) this.selectedIds.delete(id);
+    else this.selectedIds.add(id);
+  }
+
+  async updateFeedback(id?: number): Promise<void> {
+    if (this.loading || this.updating || (id === undefined && !this.hasSelection)) return;
+    const selection = id === undefined
+      ? { ids: [...this.selectedIds], through: this.through, snapshotAt: this.snapshotAt }
+      : { ids: [id] };
+    if (this.archived && !window.confirm(id === undefined
+      ? 'Permanently delete the selected feedback?'
+      : 'Permanently delete this feedback submission?')) return;
+
+    this.updating = true;
+    this.reviewNotice = '';
     this.reviewError = '';
     try {
-      await apiRequest(`${feedbackUrl}/${entry.feedbackId}`, { method: 'DELETE', signal: this.request.signal });
-      this.feedback = this.feedback.filter(item => item.feedbackId !== entry.feedbackId);
+      const action = this.archived ? 'delete' : 'archive';
+      const { affected } = await apiRequest<{ affected: number }>(`${feedbackUrl}/${action}`,
+        { method: 'POST', json: selection, signal: this.request.signal });
+      if (this.request.signal.aborted) return;
+      this.reviewNotice = `${affected} feedback ${affected === 1 ? 'submission' : 'submissions'} ${this.archived ? 'deleted' : 'archived'}.`;
+      this.selectAll(false);
+      this.updating = false;
+      await this.loadFeedback();
     } catch (error) {
-      this.reviewError = apiErrorMessage(error, 'Could not delete feedback.');
+      this.reviewError = apiErrorMessage(error, `Could not ${this.actionLabel.toLowerCase()} feedback.`);
     } finally {
-      this.deletingId = null;
+      this.updating = false;
       if (!this.request.signal.aborted) this.changeDetector.markForCheck();
     }
   }

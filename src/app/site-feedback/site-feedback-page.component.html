@@ -1,25 +1,33 @@
 <div class="page-wrap feedback-page">
-  <h1>Site Feedback</h1>
-  <p>Report a problem with the website or suggest an improvement.</p>
-  <form class="feedback-card" (ngSubmit)="submit()">
-    <label for="feedback-kind">Feedback type</label>
-    <select id="feedback-kind" name="kind" [(ngModel)]="kind" required [disabled]="sending">
-      <option value="" disabled>Choose a type</option>
-      <option value="complaint">Complaint</option>
-      <option value="suggestion">Suggestion</option>
-    </select>
-    <label for="feedback-message">Your feedback</label>
-    <textarea id="feedback-message" name="message" [(ngModel)]="message" rows="5" maxlength="2000" required [disabled]="sending"></textarea>
-    <p *ngIf="notice" role="status">{{ notice }}</p>
-    <p *ngIf="formError" class="feedback-error" role="alert">{{ formError }}</p>
-    <button class="feedback-primary" type="submit" [disabled]="sending || !kind || !message.trim()">{{ sending ? 'Sending…' : 'Send feedback' }}</button>
-  </form>
+  <ng-container *ngIf="!showList">
+    <h1>Site Feedback</h1>
+    <p>Report a problem with the website or suggest an improvement.</p>
+    <form class="feedback-card" (ngSubmit)="submit()">
+      <label for="feedback-kind">Feedback type</label>
+      <select id="feedback-kind" name="kind" [(ngModel)]="kind" required [disabled]="sending">
+        <option value="" disabled>Choose a type</option>
+        <option value="complaint">Complaint</option>
+        <option value="suggestion">Suggestion</option>
+      </select>
+      <label for="feedback-message">Your feedback</label>
+      <textarea id="feedback-message" name="message" [(ngModel)]="message" rows="5" maxlength="2000" required [disabled]="sending"></textarea>
+      <p *ngIf="notice" role="status">{{ notice }}</p>
+      <p *ngIf="formError" class="feedback-error" role="alert">{{ formError }}</p>
+      <button class="feedback-primary" type="submit" [disabled]="sending || !kind || !message.trim()">{{ sending ? 'Sending…' : 'Send feedback' }}</button>
+    </form>
+  </ng-container>
 
-  <section *ngIf="isSuper" class="feedback-review" aria-labelledby="feedback-review-title">
-    <h2 id="feedback-review-title">Submitted feedback</h2>
+  <section *ngIf="showList" aria-labelledby="feedback-review-title">
+    <h1 id="feedback-review-title">{{ archived ? 'Archived feedback' : 'Submitted feedback' }}</h1>
+    <p><a [routerLink]="archived ? '/site-feedback/list' : '/site-feedback/archived'">{{ archived ? 'Back to submitted feedback' : 'View archived feedback' }}</a></p>
+    <p *ngIf="reviewNotice" role="status">{{ reviewNotice }}</p>
     <p *ngIf="loading && !feedback.length" role="status">Loading feedback…</p>
-    <p *ngIf="reviewError" class="feedback-error" role="alert">{{ reviewError }} <button type="button" (click)="loadFeedback()">Reload list</button></p>
-    <p *ngIf="!loading && !reviewError && !feedback.length">No feedback submitted yet.</p>
+    <p *ngIf="reviewError" class="feedback-error" role="alert">{{ reviewError }} <button type="button" [disabled]="loading || updating" (click)="loadFeedback()">Reload list</button></p>
+    <p *ngIf="!loading && !reviewError && !feedback.length">{{ archived ? 'No archived feedback.' : 'No feedback submitted yet.' }}</p>
+    <div *ngIf="feedback.length" class="feedback-bulk">
+      <label><input type="checkbox" [checked]="through !== undefined" [disabled]="loading || updating" (change)="selectAll($any($event.target).checked)"> Select all feedback</label>
+      <button type="button" [class.feedback-delete]="archived" [disabled]="loading || updating || !hasSelection" (click)="updateFeedback()">{{ actionLabel }} selected</button>
+    </div>
     @for (entry of feedback; track entry.feedbackId) {
       <article class="feedback-card feedback-entry">
         <div class="feedback-entry-header">
@@ -27,11 +35,16 @@
             <h3>{{ entry.kind | titlecase }}</h3>
             <p>{{ entry.authorName }} · <time [attr.datetime]="entry.createdAt">{{ entry.createdAt | date:'medium' }}</time></p>
           </div>
-          <button type="button" class="feedback-delete" [disabled]="loading || deletingId !== null" [attr.aria-label]="'Delete feedback from ' + entry.authorName" (click)="deleteFeedback(entry)">{{ deletingId === entry.feedbackId ? 'Deleting…' : 'Delete' }}</button>
+          <div class="feedback-entry-actions">
+            <label><input type="checkbox" [checked]="isSelected(entry.feedbackId)" [disabled]="loading || updating"
+              [attr.aria-label]="'Select feedback from ' + entry.authorName" (change)="toggleSelection(entry.feedbackId, $any($event.target).checked)"> Select</label>
+            <button type="button" [class.feedback-delete]="archived" [disabled]="loading || updating"
+              [attr.aria-label]="actionLabel + ' feedback from ' + entry.authorName" (click)="updateFeedback(entry.feedbackId)">{{ actionLabel }}</button>
+          </div>
         </div>
         <p class="feedback-message">{{ entry.message }}</p>
       </article>
     }
-    <button *ngIf="hasMore" type="button" [disabled]="loading || deletingId !== null" (click)="loadFeedback(feedback.at(-1)?.feedbackId)">Load older feedback</button>
+    <button *ngIf="hasMore" type="button" [disabled]="loading || updating" (click)="loadFeedback(feedback.at(-1)?.feedbackId)">Load older feedback</button>
   </section>
 </div>

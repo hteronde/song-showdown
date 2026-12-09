@@ -1,4 +1,4 @@
-import { submitSiteFeedback, listSiteFeedback, deleteSiteFeedback } from './site-feedback.mjs';
+import { submitSiteFeedback, listSiteFeedback, deleteSiteFeedback, updateSiteFeedback } from './site-feedback.mjs';
 import { createBracketChatEvents, getBracketChat, getBracketChatUnread, markBracketChatRead, postBracketChatMessage } from './bracket-chat.mjs';
 import { loadBracketSongColors, loadBracketSongRoster } from './bracket-song-colors.mjs';
 import { searchYouTubeVideos, YouTubeSearchError } from './youtube-search.mjs';
@@ -284,21 +284,21 @@ const server = createServer(async (request, response) => {
     }
   }
 
-  const feedbackRoute = url.pathname.match(/^\/api\/site-feedback(?:\/(\d+))?$/);
+  const feedbackRoute = url.pathname.match(/^\/api\/site-feedback(?:\/(\d+|archive|delete))?$/);
   if (feedbackRoute) {
     try {
       const userId = authenticatedUser.userId;
-      const feedbackId = feedbackRoute[1];
-      if (!feedbackId && request.method === 'POST') {
+      const action = feedbackRoute[1];
+      if (!action && request.method === 'POST') {
         send(201, await submitSiteFeedback(pool, userId, await readJson(request)));
-      } else if ((!feedbackId && request.method === 'GET') || (feedbackId && request.method === 'DELETE')) {
-        if (authenticatedUser.user_role !== 'super') {
-          send(403, { error: 'Only supers can review submitted feedback.' });
-        } else if (feedbackId) {
-          send(200, await deleteSiteFeedback(pool, userId, Number(feedbackId)));
-        } else {
-          send(200, await listSiteFeedback(pool, userId, url.searchParams.get('before')), { 'Cache-Control': 'no-store' });
-        }
+      } else if (authenticatedUser.user_role !== 'super') {
+        send(403, { error: 'Only supers can review submitted feedback.' });
+      } else if (!action && request.method === 'GET') {
+        send(200, await listSiteFeedback(pool, userId, url.searchParams.get('before'), url.searchParams.get('archived') === '1', url.searchParams.get('snapshotAt')), { 'Cache-Control': 'no-store' });
+      } else if ((action === 'archive' || action === 'delete') && request.method === 'POST') {
+        send(200, await updateSiteFeedback(pool, userId, await readJson(request), action === 'delete'));
+      } else if (action && request.method === 'DELETE') {
+        send(200, await deleteSiteFeedback(pool, userId, Number(action)));
       } else {
         send(405, { error: 'That action is unavailable for site feedback.' });
       }

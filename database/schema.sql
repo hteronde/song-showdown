@@ -393,6 +393,7 @@ CREATE TABLE IF NOT EXISTS site_feedback (
   kind ENUM('complaint','suggestion') NOT NULL,
   message VARCHAR(2000) NOT NULL,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  archived_at DATETIME(6) NULL,
   PRIMARY KEY (feedback_id),
   KEY ix_site_feedback_group (group_id, feedback_id),
   CONSTRAINT fk_site_feedback_group FOREIGN KEY (group_id) REFERENCES user_groups (group_id),
