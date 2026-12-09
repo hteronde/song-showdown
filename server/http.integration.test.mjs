@@ -1289,6 +1289,25 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       assert.equal((await http(path,{method:'POST',cookie:a.owner.cookie,body:{revision:completedPlan.revision,pausedAt:completedPlan.effectiveAt,sessions:changed}})).status,409);
       const [[state]]=await db.pool.execute('SELECT paused_at FROM brackets WHERE bracket_id=?',[br.id]);assert.ok(state.paused_at);
     });
+    await t.test('undecided voting slots are numbered across the sessions of each round',async()=>{
+      const cookie=a.owner.cookie;
+      const created=await http('/api/admin/brackets',{cookie,method:'POST',body:{
+        artist:'Round slot labels',songCount:32,songList:Array.from({length:32},(_,i)=>`Slot test track ${i+1}`).join('\n'),
+        participantIds:[a.owner.id,a.member.id],participantRoles:{[a.owner.id]:'commissioner'},
+        startAt:new Date(Date.now()-60000).toISOString(),songsPerSession:2,sessionDurationMinutes:60,tiebreakerOption:'random'
+      }});
+      assert.equal(created.status,201,JSON.stringify(created.body));
+      const response=await http(`/api/brackets/${created.body.bracketId}/voting`,{cookie});
+      assert.equal(response.status,200,JSON.stringify(response.body));
+      const round=number=>response.body.weeks.filter(week=>week.roundNumber===number).flatMap(week=>week.matchups);
+      assert.equal(round(1)[0].bracketSongATitle,'Slot test track 1');
+      assert.deepEqual(round(2).flatMap(match=>[match.bracketSongATitle,match.bracketSongBTitle]),
+        Array.from({length:16},(_,i)=>`Sweet 16 Song ${i+1}`));
+      assert.equal(round(2).at(-1).shortSongBLabel,'S16 Song 16');
+      assert.equal(round(3)[0].bracketSongATitle,'Elite 8 Song 1');
+      assert.equal(round(3)[0].shortSongBLabel,'E8 Song 2');
+    });
+
     await t.test('finale randomized rounds hide every future slot until the full round is drawn',async()=>{
       const br=await bracket(a,{finale:true}),path=`/api/brackets/${br.id}`;
       await db.pool.execute("UPDATE brackets SET randomization_mode='each_round' WHERE bracket_id=?",[br.id]);

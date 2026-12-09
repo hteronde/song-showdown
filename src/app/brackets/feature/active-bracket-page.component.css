@@ -596,3 +596,22 @@
     border-right: 0;
   }
 }
+
+.pending-song-label {
+  container-type: inline-size;
+  flex: 1;
+}
+
+.pending-song-compact {
+  display: none;
+}
+
+@container (inline-size < 16ch) {
+  .pending-song-label .pending-song-full { display: none; }
+  .pending-song-label .pending-song-compact { display: inline; }
+}
+
+@container (inline-size < 20ch) {
+  .championship-round .pending-song-label .pending-song-full { display: none; }
+  .championship-round .pending-song-label .pending-song-compact { display: inline; }
+}

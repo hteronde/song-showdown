@@ -25,6 +25,8 @@ export interface VotingMatchup {
   roundNumber: number;
   bracketSongATitle: string;
   bracketSongBTitle: string;
+  shortSongALabel?: string;
+  shortSongBLabel?: string;
   songA: VotingSong;
   songB: VotingSong;
   winnerEntryId: number | null;

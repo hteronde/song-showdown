@@ -1059,10 +1059,6 @@ const server = createServer(async (request, response) => {
                 (feederB.matchup_id IS NOT NULL AND feederB.winner_entry_id IS NULL) AS songBPending,
                 (w.closes_at<=COALESCE(b.paused_at,NOW(6))) AS isClosed,
                 (w.opens_at IS NULL OR w.opens_at>COALESCE(b.paused_at,NOW(6)) OR NOT ${priorSessionsReadySql('b','w')}) AS isUpcoming,
-                CASE WHEN b.randomization_mode='each_round' AND r.round_number>1 AND r.randomized_at IS NULL THEN 'TBD' WHEN feederA.matchup_id IS NOT NULL AND feederA.winner_entry_id IS NULL
-                  THEN CONCAT('Winner of session ',feederWeekA.week_number,', matchup ',feederA.matchup_number) ELSE sa.title END AS bracketSongATitle,
-                CASE WHEN b.randomization_mode='each_round' AND r.round_number>1 AND r.randomized_at IS NULL THEN 'TBD' WHEN feederB.matchup_id IS NOT NULL AND feederB.winner_entry_id IS NULL
-                  THEN CONCAT('Winner of session ',feederWeekB.week_number,', matchup ',feederB.matchup_number) ELSE sb.title END AS bracketSongBTitle,
                 r.round_number AS roundNumber,r.name AS roundName,
                 m.matchup_id AS matchupId,m.matchup_number AS matchupNumber,m.next_matchup_id AS nextMatchupId,
                 a.bracket_song_id AS songAEntryId,CASE WHEN b.seeding_size IS NOT NULL THEN a.assigned_seed ELSE a.seed_number END AS songASeed,sa.title AS songATitle,sa.artist AS songAArtist,
@@ -1083,9 +1079,7 @@ const server = createServer(async (request, response) => {
          JOIN songs sb ON sb.song_id=c.song_id
          LEFT JOIN bracket_albums albumB ON albumB.bracket_id=c.bracket_id AND albumB.bracket_album_id=c.bracket_album_id
          LEFT JOIN matchups feederA ON feederA.bracket_id=m.bracket_id AND feederA.next_matchup_id=m.matchup_id AND feederA.next_slot='A'
-         LEFT JOIN bracket_weeks feederWeekA ON feederWeekA.week_id=feederA.week_id AND feederWeekA.bracket_id=m.bracket_id
          LEFT JOIN matchups feederB ON feederB.bracket_id=m.bracket_id AND feederB.next_matchup_id=m.matchup_id AND feederB.next_slot='B'
-         LEFT JOIN bracket_weeks feederWeekB ON feederWeekB.week_id=feederB.week_id AND feederWeekB.bracket_id=m.bracket_id
          LEFT JOIN bracket_songs winning ON winning.bracket_id=m.bracket_id AND winning.bracket_song_id=m.winner_entry_id
          LEFT JOIN songs sw ON sw.song_id=winning.song_id
          LEFT JOIN votes ownVote ON ownVote.bracket_id=m.bracket_id AND ownVote.matchup_id=m.matchup_id
@@ -1112,6 +1106,7 @@ const server = createServer(async (request, response) => {
       const songColors = await loadBracketSongColors(pool,await loadBracketSongRoster(pool,bracketId));
       const revealedEntries=new Set(rows.filter(row=>Number(row.roundNumber)===1&&(revealAllSongs||!row.isUpcoming)).flatMap(row=>[Number(row.songAEntryId),Number(row.songBEntryId)]));
       const weeksByNumber = new Map();
+      const slotsByRound = new Map();
       for (const row of rows) {
         const weekNumber = Number(row.weekNumber);
         if (!weeksByNumber.has(weekNumber)) {
@@ -1128,6 +1123,14 @@ const server = createServer(async (request, response) => {
             matchups: []
           });
         }
+        const roundNumber = Number(row.roundNumber);
+        const firstSlot = (slotsByRound.get(roundNumber) ?? 0) + 1;
+        slotsByRound.set(roundNumber, firstSlot + 1);
+        const shortRound = row.roundName.replace(/^Round of (\d+)$/, 'R$1')
+          .replace(/^Sweet 16$/, 'S16').replace(/^Elite 8$/, 'E8')
+          .replace(/^Final (?:Four|4)$/, 'F4').replace(/^Championship$/, 'Final');
+        const songAPending = !!row.isDrawPending || !!row.songAPending;
+        const songBPending = !!row.isDrawPending || !!row.songBPending;
         weeksByNumber.get(weekNumber).matchups.push(memberMatchupView({
           matchupId: Number(row.matchupId),
           matchupNumber: Number(row.matchupNumber),
@@ -1136,8 +1139,10 @@ const server = createServer(async (request, response) => {
           roundNumber: Number(row.roundNumber),
           reportedVoteCountA:row.reportedVoteCountA==null?null:Number(row.reportedVoteCountA),
           reportedVoteCountB:row.reportedVoteCountB==null?null:Number(row.reportedVoteCountB),
-          bracketSongATitle: row.bracketSongATitle,
-          bracketSongBTitle: row.bracketSongBTitle,
+          bracketSongATitle: songAPending ? `${row.roundName} Song ${firstSlot}` : row.songATitle,
+          bracketSongBTitle: songBPending ? `${row.roundName} Song ${firstSlot + 1}` : row.songBTitle,
+          ...(songAPending ? { shortSongALabel: `${shortRound} Song ${firstSlot}` } : {}),
+          ...(songBPending ? { shortSongBLabel: `${shortRound} Song ${firstSlot + 1}` } : {}),
           songA: { entryId: Number(row.songAEntryId), boxColor: songColors.get(Number(row.songAEntryId)) ?? null, title: row.songATitle, artist: row.songAArtist?.trim() || null, album: row.songAAlbum, category: row.songACategory, year: row.songAYear, seed: Number(row.songASeed), youtubeUrl: row.songAYoutubeUrl, spotifyUrl: row.songASpotifyUrl, albumCoverUrl: row.songAAlbumCoverUrl },
           songB: { entryId: Number(row.songBEntryId), boxColor: songColors.get(Number(row.songBEntryId)) ?? null, title: row.songBTitle, artist: row.songBArtist?.trim() || null, album: row.songBAlbum, category: row.songBCategory, year: row.songBYear, seed: Number(row.songBSeed), youtubeUrl: row.songBYoutubeUrl, spotifyUrl: row.songBSpotifyUrl, albumCoverUrl: row.songBAlbumCoverUrl },
           winnerEntryId: row.winnerEntryId === null ? null : Number(row.winnerEntryId),
@@ -1149,7 +1154,7 @@ const server = createServer(async (request, response) => {
           selectedEntryId: row.selectedEntryId === null ? null : Number(row.selectedEntryId),
           comment: row.comment,
           ballots: [...(ballotsByMatchup.get(Number(row.matchupId)) ?? []), ...(row.winnerEntryId != null && row.randomTiebreakerVoteEntryId != null ? [{ userId: null, displayName: row.tieBreakMethod === 'admin_pick' || (row.tieBreakMethod == null && row.adminTieBreakEntryId != null) ? 'Admin tiebreaker' : 'Tiebreaker vote', selectedEntryId: Number(row.randomTiebreakerVoteEntryId) }] : [])]
-        },{isAdmin:!!bracketAccess?.canManage,roundNumber:Number(row.roundNumber),isUpcoming:revealAllSongs ? false : !!row.isUpcoming,showFullFirstRound:!!bracketRows[0].showFullFirstRound,revealedEntries,tieOverrideNamesSong:row.tieOverride==='song',songAPending:!!row.isDrawPending||!!row.songAPending,songBPending:!!row.isDrawPending||!!row.songBPending}));
+        },{isAdmin:!!bracketAccess?.canManage,roundNumber:Number(row.roundNumber),isUpcoming:revealAllSongs ? false : !!row.isUpcoming,showFullFirstRound:!!bracketRows[0].showFullFirstRound,revealedEntries,tieOverrideNamesSong:row.tieOverride==='song',songAPending,songBPending}));
       }
       const weeks = [...weeksByNumber.values()];
       if (bracketRows[0].finaleStatus != null) {
