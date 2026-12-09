@@ -70,3 +70,9 @@
 .wide-bracket-layout .page-wrap {
   max-width: none;
 }
+
+.sidebar-feedback-link { text-decoration: none; }
+@media (max-width: 720px) {
+  .sidebar .sidebar-feedback-link.bracket-link { display: flex; margin-top: 8px; }
+  .sidebar-feedback-link > span:not(.bracket-icon) { display: none; }
+}

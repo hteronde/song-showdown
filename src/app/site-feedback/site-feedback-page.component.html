@@ -1,0 +1,37 @@
+<div class="page-wrap feedback-page">
+  <h1>Site Feedback</h1>
+  <p>Report a problem with the website or suggest an improvement.</p>
+  <form class="feedback-card" (ngSubmit)="submit()">
+    <label for="feedback-kind">Feedback type</label>
+    <select id="feedback-kind" name="kind" [(ngModel)]="kind" required [disabled]="sending">
+      <option value="" disabled>Choose a type</option>
+      <option value="complaint">Complaint</option>
+      <option value="suggestion">Suggestion</option>
+    </select>
+    <label for="feedback-message">Your feedback</label>
+    <textarea id="feedback-message" name="message" [(ngModel)]="message" rows="5" maxlength="2000" required [disabled]="sending"></textarea>
+    <p *ngIf="notice" role="status">{{ notice }}</p>
+    <p *ngIf="formError" class="feedback-error" role="alert">{{ formError }}</p>
+    <button class="feedback-primary" type="submit" [disabled]="sending || !kind || !message.trim()">{{ sending ? 'Sending…' : 'Send feedback' }}</button>
+  </form>
+
+  <section *ngIf="isSuper" class="feedback-review" aria-labelledby="feedback-review-title">
+    <h2 id="feedback-review-title">Submitted feedback</h2>
+    <p *ngIf="loading && !feedback.length" role="status">Loading feedback…</p>
+    <p *ngIf="reviewError" class="feedback-error" role="alert">{{ reviewError }} <button type="button" (click)="loadFeedback()">Reload list</button></p>
+    <p *ngIf="!loading && !reviewError && !feedback.length">No feedback submitted yet.</p>
+    @for (entry of feedback; track entry.feedbackId) {
+      <article class="feedback-card feedback-entry">
+        <div class="feedback-entry-header">
+          <div>
+            <h3>{{ entry.kind | titlecase }}</h3>
+            <p>{{ entry.authorName }} · <time [attr.datetime]="entry.createdAt">{{ entry.createdAt | date:'medium' }}</time></p>
+          </div>
+          <button type="button" class="feedback-delete" [disabled]="loading || deletingId !== null" [attr.aria-label]="'Delete feedback from ' + entry.authorName" (click)="deleteFeedback(entry)">{{ deletingId === entry.feedbackId ? 'Deleting…' : 'Delete' }}</button>
+        </div>
+        <p class="feedback-message">{{ entry.message }}</p>
+      </article>
+    }
+    <button *ngIf="hasMore" type="button" [disabled]="loading || deletingId !== null" (click)="loadFeedback(feedback.at(-1)?.feedbackId)">Load older feedback</button>
+  </section>
+</div>

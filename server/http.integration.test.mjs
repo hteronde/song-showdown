@@ -73,6 +73,30 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
     const a=groups[0],b=groups[1];
     const vote=(br,user,index=0,entry=br.entries[index*2])=>http(`/api/matchups/${br.matches[index]}/votes`,{cookie:user.cookie,method:'POST',body:{userId:user.id,selectedEntryId:entry,comment:'Test vote'}});
 
+    await t.test('site feedback accepts submissions and limits review and deletion to supers in the same group',async()=>{
+      const path='/api/site-feedback';
+      const submit=(cookie,body)=>http(path,{cookie,method:'POST',body});
+      const input={kind:'suggestion',message:'  Show the next voting deadline.  '};
+      assert.equal((await submit(undefined,input)).status,401);
+      assert.equal((await submit(a.member.cookie,{...input,message:'   '})).status,400);
+      assert.equal((await submit(a.member.cookie,input)).status,201);
+      assert.equal((await submit(b.member.cookie,{kind:'complaint',message:'A separate group submission'})).status,201);
+      assert.equal((await http(path,{cookie:a.member.cookie})).status,403);
+      const list=await http(path,{cookie:a.owner.cookie});
+      assert.equal(list.status,200);
+      assert.equal(list.body.feedback.length,1);
+      const [entry]=list.body.feedback;
+      assert.equal(entry.message,input.message.trim());
+      assert.equal(entry.kind,input.kind);
+      assert.ok(entry.authorName);
+      const remove=cookie=>http(`${path}/${entry.feedbackId}`,{cookie,method:'DELETE'});
+      assert.equal((await remove(a.member.cookie)).status,403);
+      assert.equal((await remove(b.owner.cookie)).status,404);
+      assert.equal((await remove(a.owner.cookie)).status,200);
+      assert.deepEqual((await http(path,{cookie:a.owner.cookie})).body.feedback,[]);
+      assert.equal((await http(path,{cookie:b.owner.cookie})).body.feedback.length,1);
+    });
+
     await t.test('bracket chat is shared only by accepted participants in that bracket', async()=>{
       const source=await bracket(a);
       const other=await bracket(a,{complete:true});

@@ -95,8 +95,9 @@ export class AppComponent implements OnDestroy {
     if (this.canManageBrackets()) this.bracketsPage?.showList();
   }
 
-  get activePage(): 'home' | 'history' | 'users' | 'songs' | 'playlists' | 'brackets' {
+  get activePage(): 'home' | 'feedback' | 'history' | 'users' | 'songs' | 'playlists' | 'brackets' {
     const path = this.router.url.split('?')[0];
+    if (path === '/site-feedback') return 'feedback';
     if (path.startsWith('/history')) return 'history';
     if (path === '/manage/users' || path.startsWith('/manage/users/')) return 'users';
     if (path === '/manage/songs' || path.startsWith('/manage/songs/')) return 'songs';
@@ -116,7 +117,7 @@ export class AppComponent implements OnDestroy {
 
   get pageTitle(): string {
     if (this.activeBracketId) return bracketDisplayName(this.userBrackets.find(bracket => bracket.bracketId === this.activeBracketId));
-    return ({ home: 'Home', history: 'History', users: 'Users', songs: 'Songs', playlists: 'Playlists', brackets: 'Brackets' } as const)[this.activePage];
+    return ({ home: 'Home', feedback: 'Site Feedback', history: 'History', users: 'Users', songs: 'Songs', playlists: 'Playlists', brackets: 'Brackets' } as const)[this.activePage];
   }
 
   async submitAuth(): Promise<void> {

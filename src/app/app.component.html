@@ -39,34 +39,39 @@
           <span class="brand-mark"><span></span><span></span><span></span><span></span></span>
           <span>SONG<span class="brand-light">SHOWDOWN</span></span>
         </a>
-        <div class="side-label">YOUR BRACKETS</div>
-        <p class="sidebar-empty" role="status" *ngIf="bracketsLoaded && !bracketsError && !userBrackets.length">You haven’t joined any brackets yet. Your invitations will appear here.</p>
-        <p class="sidebar-empty" role="status" *ngIf="bracketsError">{{ bracketsError }}</p>
-        <button class="bracket-link" *ngFor="let bracket of activeBrackets()" [class.active]="activeBracketId === bracket.bracketId" [routerLink]="['/brackets', bracket.bracketId]" [attr.title]="bracketDisplayName(bracket)"><span class="bracket-icon">◒</span><span>{{ bracketDisplayName(bracket) }}</span><small *ngIf="bracket.invitationStatus === 'pending'">Invited</small><span class="link-dot" *ngIf="activeBracketId === bracket.bracketId"></span></button>
-        <div class="sidebar-history" *ngIf="hasBracketHistory">
-          <div class="sidebar-history-row" [class.active]="activePage === 'history'">
-            <a class="bracket-link history-link" routerLink="/history" aria-label="History" (click)="closeHistoryMenu()">
-              <span class="bracket-icon" aria-hidden="true">◷</span><span>History</span>
-            </a>
-            <button type="button" class="history-expand" aria-label="History brackets" aria-controls="sidebar-history-brackets"
-              [attr.aria-expanded]="historyExpanded" (click)="toggleHistory()"></button>
+        <section aria-label="Your Brackets">
+          <div class="side-label">YOUR BRACKETS</div>
+          <p class="sidebar-empty" role="status" *ngIf="bracketsLoaded && !bracketsError && !userBrackets.length">You haven’t joined any brackets yet. Your invitations will appear here.</p>
+          <p class="sidebar-empty" role="status" *ngIf="bracketsError">{{ bracketsError }}</p>
+          <button class="bracket-link" *ngFor="let bracket of activeBrackets()" [class.active]="activeBracketId === bracket.bracketId" [routerLink]="['/brackets', bracket.bracketId]" [attr.title]="bracketDisplayName(bracket)"><span class="bracket-icon">◒</span><span>{{ bracketDisplayName(bracket) }}</span><small *ngIf="bracket.invitationStatus === 'pending'">Invited</small><span class="link-dot" *ngIf="activeBracketId === bracket.bracketId"></span></button>
+          <ng-container *ngIf="upcomingBrackets().length">
+            <div class="side-label admin-nav-label">UPCOMING BRACKETS</div>
+            <button class="bracket-link" *ngFor="let bracket of upcomingBrackets()" [class.active]="activeBracketId === bracket.bracketId" [routerLink]="['/brackets', bracket.bracketId]" [attr.title]="bracketDisplayName(bracket)"><span class="bracket-icon">◷</span><span>{{ bracketDisplayName(bracket) }}</span><small *ngIf="bracket.invitationStatus === 'pending'">Invited</small><small *ngIf="bracket.invitationStatus === 'declined'">Declined</small><span class="link-dot" *ngIf="activeBracketId === bracket.bracketId"></span></button>
+          </ng-container>
+        </section>
+        <section *ngIf="hasBracketHistory" aria-label="Archive">
+          <div class="side-label admin-nav-label">ARCHIVE</div>
+          <div class="sidebar-history">
+            <div class="sidebar-history-row" [class.active]="activePage === 'history'">
+              <a class="bracket-link history-link" routerLink="/history" aria-label="History" (click)="closeHistoryMenu()">
+                <span class="bracket-icon" aria-hidden="true">◷</span><span>History</span>
+              </a>
+              <button type="button" class="history-expand" aria-label="History brackets" aria-controls="sidebar-history-brackets"
+                [attr.aria-expanded]="historyExpanded" (click)="toggleHistory()"></button>
+            </div>
+            <div id="sidebar-history-brackets" class="sidebar-history-brackets" [hidden]="!historyExpanded">
+              <p *ngIf="historyLoading" role="status">Loading history…</p>
+              <p *ngIf="historyError" role="status">{{ historyError }}</p>
+              <p *ngIf="!historyLoading && !historyError && !historyBrackets.length">No brackets in history yet.</p>
+              <ul *ngIf="historyBrackets.length" aria-label="History brackets">
+                <li *ngFor="let bracket of historyBrackets">
+                  <a [routerLink]="['/history', bracket.bracketId]" routerLinkActive="active" ariaCurrentWhenActive="page"
+                    (click)="closeHistoryMenu()">{{ bracketDisplayName(bracket) }}</a>
+                </li>
+              </ul>
+            </div>
           </div>
-          <div id="sidebar-history-brackets" class="sidebar-history-brackets" [hidden]="!historyExpanded">
-            <p *ngIf="historyLoading" role="status">Loading history…</p>
-            <p *ngIf="historyError" role="status">{{ historyError }}</p>
-            <p *ngIf="!historyLoading && !historyError && !historyBrackets.length">No brackets in history yet.</p>
-            <ul *ngIf="historyBrackets.length" aria-label="History brackets">
-              <li *ngFor="let bracket of historyBrackets">
-                <a [routerLink]="['/history', bracket.bracketId]" routerLinkActive="active" ariaCurrentWhenActive="page"
-                  (click)="closeHistoryMenu()">{{ bracketDisplayName(bracket) }}</a>
-              </li>
-            </ul>
-          </div>
-        </div>
-        <ng-container *ngIf="upcomingBrackets().length">
-          <div class="side-label admin-nav-label">UPCOMING BRACKETS</div>
-          <button class="bracket-link" *ngFor="let bracket of upcomingBrackets()" [class.active]="activeBracketId === bracket.bracketId" [routerLink]="['/brackets', bracket.bracketId]" [attr.title]="bracketDisplayName(bracket)"><span class="bracket-icon">◷</span><span>{{ bracketDisplayName(bracket) }}</span><small *ngIf="bracket.invitationStatus === 'pending'">Invited</small><small *ngIf="bracket.invitationStatus === 'declined'">Declined</small><span class="link-dot" *ngIf="activeBracketId === bracket.bracketId"></span></button>
-        </ng-container>
+        </section>
         <ng-container *ngIf="canManageBrackets()">
           <div class="side-label admin-nav-label">MANAGE</div>
           <button class="bracket-link" [class.active]="activePage === 'brackets'" routerLink="/manage/brackets" (click)="showBracketsList()"><span class="bracket-icon">▦</span><span>Brackets</span></button>
@@ -74,6 +79,10 @@
           <button *ngIf="isAdmin()" class="bracket-link" [class.active]="activePage === 'songs'" routerLink="/manage/songs"><span class="bracket-icon">♫</span><span>Songs</span></button>
           <button *ngIf="isAdmin()" class="bracket-link" [class.active]="activePage === 'playlists'" routerLink="/manage/playlists"><span class="bracket-icon">▤</span><span>Playlists</span></button>
         </ng-container>
+        <section aria-label="Website">
+          <div class="side-label admin-nav-label">WEBSITE</div>
+          <a class="bracket-link sidebar-feedback-link" routerLink="/site-feedback" routerLinkActive="active" ariaCurrentWhenActive="page" aria-label="Site Feedback"><span class="bracket-icon" aria-hidden="true">✎</span><span>Site Feedback</span></a>
+        </section>
         <div class="sidebar-bottom">
           <div class="profile-switch">
             <span class="avatar" [style.background]="currentMember().color">{{ currentMember().initials }}</span>

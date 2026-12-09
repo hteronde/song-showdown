@@ -33,6 +33,7 @@ export const appRoutes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
   { path: 'brackets/:bracketId/analysis', pathMatch: 'full', redirectTo: 'brackets/:bracketId' },
   { path: 'brackets/:bracketId', component: BracketInvitationPageComponent },
+  { path: 'site-feedback', title: 'Site Feedback', loadComponent: () => import('./site-feedback/site-feedback-page.component').then(module => module.SiteFeedbackPageComponent) },
   { path: 'home', component: HomePageComponent, title: 'Welcome to The Song Showdown' },
   { path: 'brackets', pathMatch: 'full', redirectTo: 'home' },
   { path: 'history', component: HistoryPageComponent },

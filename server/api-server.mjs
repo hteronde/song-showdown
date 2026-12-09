@@ -1,3 +1,4 @@
+import { submitSiteFeedback, listSiteFeedback, deleteSiteFeedback } from './site-feedback.mjs';
 import { createBracketChatEvents, getBracketChat, getBracketChatUnread, markBracketChatRead, postBracketChatMessage } from './bracket-chat.mjs';
 import { loadBracketSongColors, loadBracketSongRoster } from './bracket-song-colors.mjs';
 import { searchYouTubeVideos, YouTubeSearchError } from './youtube-search.mjs';
@@ -281,6 +282,31 @@ const server = createServer(async (request, response) => {
       send(403, { error: 'Only an admin can access the Manage section.' });
       return;
     }
+  }
+
+  const feedbackRoute = url.pathname.match(/^\/api\/site-feedback(?:\/(\d+))?$/);
+  if (feedbackRoute) {
+    try {
+      const userId = authenticatedUser.userId;
+      const feedbackId = feedbackRoute[1];
+      if (!feedbackId && request.method === 'POST') {
+        send(201, await submitSiteFeedback(pool, userId, await readJson(request)));
+      } else if ((!feedbackId && request.method === 'GET') || (feedbackId && request.method === 'DELETE')) {
+        if (authenticatedUser.user_role !== 'super') {
+          send(403, { error: 'Only supers can review submitted feedback.' });
+        } else if (feedbackId) {
+          send(200, await deleteSiteFeedback(pool, userId, Number(feedbackId)));
+        } else {
+          send(200, await listSiteFeedback(pool, userId, url.searchParams.get('before')), { 'Cache-Control': 'no-store' });
+        }
+      } else {
+        send(405, { error: 'That action is unavailable for site feedback.' });
+      }
+    } catch (error) {
+      if (!error.status) console.error('Site feedback request failed:', error.code ?? error.name);
+      send(error.status || 500, { error: error.status ? error.message : 'Could not process site feedback. Try again.' });
+    }
+    return;
   }
 
   const chatRoute = url.pathname.match(/^\/api\/brackets\/(\d+)\/chat(?:\/(events))?$/);
