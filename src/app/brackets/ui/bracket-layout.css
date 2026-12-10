@@ -250,6 +250,13 @@
   box-shadow: inset 0 0 0 2px #177544;
 }
 
+.revealed-game.voting-open.vote-saved,
+.revealed-game.voting-open.vote-saved:hover {
+  --saved-vote-amber: #a77935;
+  border-color: var(--saved-vote-amber);
+  box-shadow: inset 0 0 0 2px var(--saved-vote-amber);
+}
+
 .voting-open .revealed-team {
   --song-box-default-fill: #e2eee0;
   --song-box-default-text: #263e2b;
@@ -268,6 +275,11 @@
 .voting-open .matchup-action {
   background: #17623a;
   color: #fff;
+}
+
+.voting-open.vote-saved .matchup-action {
+  background: var(--saved-vote-amber);
+  color: #24180a;
 }
 
 .revealed-game:disabled {
