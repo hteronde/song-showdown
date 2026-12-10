@@ -615,3 +615,60 @@
   .championship-round .pending-song-label .pending-song-full { display: none; }
   .championship-round .pending-song-label .pending-song-compact { display: inline; }
 }
+
+@media (max-width: 720px) {
+  .active-bracket-page .hero-row {
+    min-height: 0;
+    gap: 12px;
+    padding-block: 12px 18px;
+  }
+
+  .active-bracket-page .hero-row > div:first-child {
+    flex: 1;
+    max-width: none;
+  }
+
+  .active-bracket-page .hero-row h1 {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.08;
+  }
+
+  .active-bracket-page .bracket-hero-logo {
+    width: clamp(64px, 19vw, 105px);
+    height: clamp(64px, 19vw, 105px);
+  }
+
+  .active-bracket-page .hero-art {
+    flex: none;
+    width: 88px;
+    height: 100px;
+    margin: 0;
+    overflow: clip;
+    transform: none;
+  }
+
+  .active-bracket-page .vinyl {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-14deg) scale(.62);
+  }
+  .active-bracket-page .art-caption { display: none; }
+
+  .upcoming-bracket-message {
+    margin: 24px auto;
+    padding: 12px 0;
+  }
+
+  .upcoming-bracket-message h1 { white-space: normal; }
+
+  .admin-finale-entry {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 0;
+  }
+
+  .admin-finale-entry > :is(button, a) { min-height: 40px; }
+}

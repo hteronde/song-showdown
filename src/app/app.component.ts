@@ -1,7 +1,7 @@
 import { bracketDisplayName } from './brackets/state/bracket-display-name';
 import { apiSession } from './shared/data-access/api-client';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, inject, OnDestroy } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, inject, OnDestroy, signal, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { BracketInvitationPageComponent } from './brackets/feature/bracket-invitation-page.component';
@@ -33,7 +33,21 @@ export class AppComponent implements OnDestroy {
   readonly canManageBrackets = this.store.selectSignal(selectCanManageBrackets);
   readonly isAdmin = this.store.selectSignal(selectIsAdmin);
 
+  private readonly mobileNavQuery = window.matchMedia('(max-width: 720px)');
+  readonly mobileNav = signal(this.mobileNavQuery.matches);
+  @ViewChild('mobileDrawer') private mobileDrawer?: ElementRef<HTMLDialogElement>;
+  private readonly updateMobileNav = (event: MediaQueryListEvent) => {
+    if (!event.matches) this.mobileDrawer?.nativeElement.close();
+    this.mobileNav.set(event.matches);
+  };
+
+  closeMobileNavOnLink(event: MouseEvent, drawer: HTMLDialogElement): void {
+    const target = event.target;
+    if (target === drawer || target instanceof Element && target.closest('a[href], button.bracket-link')) drawer.close();
+  }
+
   constructor(private readonly authApi: AuthApiService, private readonly changeDetector: ChangeDetectorRef, private readonly router: Router) {
+    this.mobileNavQuery.addEventListener('change', this.updateMobileNav);
     this.removeSessionListener = apiSession.onExpired(() => {
       this.clearSignedInState();
       this.setAuthMode('login');
@@ -178,6 +192,7 @@ export class AppComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.mobileNavQuery.removeEventListener('change', this.updateMobileNav);
     this.removeSessionListener?.();
     if (this.toastTimer) clearTimeout(this.toastTimer);
     apiSession.end();

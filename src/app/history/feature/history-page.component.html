@@ -74,7 +74,7 @@
     <section aria-label="Complete tournament bracket" *ngIf="matchupCount">
       @let columns = bracketColumns;
       @let nextFinale = nextFinaleMatchupId;
-      <div #bracketViewport [class.bracket-scroll]="bracketOverflows" (scroll)="syncBracketScroll(bracketViewport, bracketScrollControl)">
+      <div #bracketViewport class="bracket-viewport" (scroll)="syncBracketScroll(bracketViewport, bracketScrollControl)">
         <div #bracketBoard class="revealed-bracket full-tournament-bracket" [class.dense-round-bracket]="columns.length > 5" [class.late-round-bracket]="firstVisibleRound > 1 && columns.length <= 5" [class.final-four-bracket]="firstVisibleRound > 1 && columns.length === 3" [style.--bracket-round-count]="columns.length" [style.--bracket-row-count]="bracketRowCount(columns)">
           <div [appBracketConnectors]="connectorMatches"></div>
           <section class="revealed-round" [class.championship-round]="columnIndex === (columns.length - 1) / 2" [class.opening-visible-round]="round.roundNumber === columns[0].roundNumber" *ngFor="let round of columns; let columnIndex = index; trackBy: trackBracketColumn">

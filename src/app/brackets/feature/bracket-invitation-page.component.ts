@@ -40,7 +40,11 @@ interface Invitation {
     </section>
     <app-active-bracket-page *ngIf="showBracket" (toastMessage)="toastMessage.emit($event)"></app-active-bracket-page>
   `,
-  styles: [`:host{display:block}.invitation{max-width:720px;margin:48px auto;padding:36px;background:#fffdf7;border:1px solid #deddd3;border-radius:16px}.eyebrow{font-size:12px;letter-spacing:2px}h1{font-size:32px;line-height:1.2}.actions{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}button{padding:12px 20px;border-radius:8px;background:#293f32;color:white;border:1px solid #293f32;cursor:pointer}.secondary{background:transparent;color:#293f32}button:disabled{opacity:.6;cursor:wait}`]
+  styles: [`:host{display:block}.invitation{max-width:720px;margin:48px auto;padding:36px;background:#fffdf7;border:1px solid #deddd3;border-radius:16px}.eyebrow{font-size:12px;letter-spacing:2px}h1{font-size:32px;line-height:1.2}.actions{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}button{padding:12px 20px;border-radius:8px;background:#293f32;color:white;border:1px solid #293f32;cursor:pointer}.secondary{background:transparent;color:#293f32}button:disabled{opacity:.6;cursor:wait}
+    @media(max-width:720px){
+      .invitation{margin:24px 12px;padding:20px 16px}
+      h1{white-space:normal;overflow-wrap:anywhere;font-size:clamp(23px,7vw,30px)}
+    }`]
 })
 export class BracketInvitationPageComponent implements OnInit, OnDestroy {
     readonly bracketDisplayName = bracketDisplayName;
