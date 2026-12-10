@@ -1199,3 +1199,47 @@
 .delete-bracket-dialog { width: min(560px,calc(100vw - 32px)); }
 .delete-bracket-dialog .delete-confirm { background: #a13d32; color: #fff; border: 1px solid #a13d32; border-radius: 5px; padding: 10px 14px; cursor: pointer; }
 .delete-bracket-dialog .delete-confirm:disabled { opacity: .6; cursor: default; }
+
+.logo-search-controls {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.logo-search-controls input {
+  flex: 1 1 10rem;
+  min-width: 0;
+  width: auto;
+}
+
+.logo-search-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.logo-search-results li {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid #deddd3;
+  border-radius: 6px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.logo-search-results img {
+  width: 100%;
+  height: 100px;
+  object-fit: contain;
+  background: #f4f2eb;
+}
+
+.logo-search-results button {
+  align-self: start;
+  margin-top: auto;
+}

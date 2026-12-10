@@ -1,4 +1,4 @@
-import type { TiebreakerOption } from '../../brackets/data-access/bracket.model';
+import type { BracketLogoAttribution, TiebreakerOption } from '../../brackets/data-access/bracket.model';
 
 export interface PastMatch {
   selectedEntryId?: number | null;
@@ -49,6 +49,7 @@ export interface BracketHistoryInfo {
   title: string;
   artist: string;
   logoUrl?: string | null;
+  logoAttribution?: BracketLogoAttribution | null;
   bracketYear: number | null;
   status: string;
   groupName: string;

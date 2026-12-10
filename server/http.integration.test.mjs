@@ -1144,6 +1144,48 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
       }
     });
 
+    await t.test('a completed bracket with no start date accepts logo-only edits without changing its results',async()=>{
+      const br=await bracket(a,{complete:true});
+      const path=`/api/admin/brackets/${br.id}/logo`;
+      const logoUrl='https://example.com/beatles.png';
+      await db.pool.execute('UPDATE brackets SET start_at=NULL WHERE bracket_id=?',[br.id]);
+      const history=async()=>(await db.pool.execute('SELECT matchup_id,winner_entry_id FROM matchups WHERE bracket_id=? ORDER BY matchup_id',[br.id]))[0];
+      const before=await history();
+      const save=(cookie,body)=>http(path,{cookie,method:'PUT',body});
+      assert.equal((await save(a.member.cookie,{logoUrl})).status,404);
+      assert.equal((await save(a.owner.cookie,{logoUrl:'invalid'})).status,400);
+      const response=await save(a.owner.cookie,{logoUrl});
+      assert.equal(response.status,200,JSON.stringify(response.body));
+      const [[stored]]=await db.pool.execute('SELECT start_at,status,logo_url FROM brackets WHERE bracket_id=?',[br.id]);
+      assert.deepEqual(stored,{start_at:null,status:'complete',logo_url:logoUrl});
+      assert.deepEqual(await history(),before);
+    });
+
+    await t.test('Commons logo credit survives drafts and publishing and clears when the image changes',async()=>{
+      const cookie=a.owner.cookie;
+      const logoUrl='https://upload.wikimedia.org/wikipedia/commons/a/ab/Example.png';
+      const logoAttribution={imageUrl:logoUrl,title:'Example.png',sourceUrl:'https://commons.wikimedia.org/wiki/File:Example.png',
+        creator:'Example Creator',credit:'Example Studio',licenseName:'CC BY 4.0',licenseUrl:'https://creativecommons.org/licenses/by/4.0/'};
+      const draft=await http('/api/admin/brackets/draft',{cookie,method:'POST',body:{artist:'Artwork credit',logoUrl,logoAttribution}});
+      assert.equal(draft.status,201,JSON.stringify(draft.body));
+      const id=draft.body.bracketId,path=`/api/admin/brackets/${id}`;
+      const getCredit=async url=>(await http(url,{cookie})).body.bracket.logoAttribution;
+      assert.deepEqual(await getCredit(path),logoAttribution);
+      const setup={artist:'Artwork credit',songCount:4,songList:'Art A\nArt B\nArt C\nArt D',logoUrl,
+        participantIds:[a.owner.id],participantRoles:{[a.owner.id]:'commissioner'},
+        startAt:new Date(Date.now()-60000).toISOString(),songsPerSession:2,sessionDurationMinutes:60};
+      const save=body=>http(path,{cookie,method:'PUT',body});
+      assert.equal((await save({...setup,logoAttribution})).status,200);
+      assert.deepEqual(await getCredit(`/api/brackets/${id}/voting`),logoAttribution);
+      const copy=await http(`${path}/duplicate`,{cookie,method:'POST',body:{}});
+      assert.equal(copy.status,201);
+      assert.deepEqual(await getCredit(`/api/admin/brackets/${copy.body.bracketId}`),logoAttribution);
+      assert.equal((await save(setup)).status,200);
+      assert.deepEqual(await getCredit(path),logoAttribution,'unchanged URL preserves credit for legacy clients');
+      assert.equal((await save({...setup,logoUrl:'https://example.com/manual.png'})).status,200);
+      assert.equal(await getCredit(path),null);
+    });
+
     await t.test('automatic email preference survives draft, publishing, and live edits',async()=>{
       const draft=await http('/api/admin/brackets/draft',{cookie:a.owner.cookie,method:'POST',body:{title:'Email preference',artist:'Test',automaticEmailsDisabled:true,votingReminderHours:24}});
       assert.equal(draft.status,201);

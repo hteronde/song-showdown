@@ -7,6 +7,16 @@ export type TiebreakerOption = 'random' | 'seed' | 'seed_low' | 'admin_pick' | '
 
 export interface BracketSong { artist?: string; reorderLocked?: boolean; position?: number; assignedSeed?: number | null; albumId?: number | null; albumCoverUrl?: string; bracketSongId?: number; seed?: number | null; title: string; category: string; album: string; year: number | null; youtubeUrl: string; spotifyUrl: string; }
 
+export interface BracketLogoAttribution {
+  imageUrl: string;
+  title: string | null;
+  sourceUrl: string;
+  creator: string | null;
+  credit: string | null;
+  licenseName: string | null;
+  licenseUrl: string | null;
+}
+
 export interface BracketRecord {
   sessionPlaylists?:SessionPlaylist[];
   sessionSchedule?: Array<{weekNumber:number;opensAt:string|null;closesAt:string|null}>;
@@ -21,6 +31,7 @@ export interface BracketRecord {
   title: string;
   artist: string;
   logoUrl?: string | null;
+  logoAttribution?: BracketLogoAttribution | null;
   status: string;
   pausedAt?: string | null;
   startAt: string | null;
@@ -63,6 +74,7 @@ export interface BracketInput {
   title: string;
   artist: string;
   logoUrl?: string | null;
+  logoAttribution?: BracketLogoAttribution | null;
   songCount: number;
   songList: string;
   songs?: BracketSong[];

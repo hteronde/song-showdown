@@ -18,6 +18,7 @@
         </div>
         <span class="archive-status" [class.complete]="bracket.status === 'complete'"><i></i> {{ bracket.status | uppercase }}</span>
       </div>
+      <app-bracket-logo-credit *ngIf="bracket.logoUrl && !failedAlbumCovers.has(bracket.logoUrl)" [attribution]="bracket.logoAttribution" [logoUrl]="bracket.logoUrl"></app-bracket-logo-credit>
       <div class="history-card-bottom"><span>{{ bracket.songCount }} song field</span><button (click)="openBracket(bracket)">View bracket ↗</button></div>
     </article>
   </section>

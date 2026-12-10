@@ -1,8 +1,18 @@
 import { apiRequest, ApiRequestOptions } from '../../shared/data-access/api-client';
 import { Injectable } from '@angular/core';
-import { RandomizationMode, SessionPlaylist, BracketSessionsData, BracketSong, BracketDetail, BracketInput, BracketParticipant, BracketRecord } from './bracket.model';
+import { RandomizationMode, SessionPlaylist, BracketSessionsData, BracketSong, BracketDetail, BracketInput, BracketLogoAttribution, BracketParticipant, BracketRecord } from './bracket.model';
 
 export interface InvitationParticipant { bracket_role: 'member'|'commissioner'; userId:number; displayName:string; email:string; status:'pending'|'accepted'|'declined'; delivery:'unsent'|'sending'|'sent'|'failed'; sentAt:string|null; }
+export interface CommonsLogo {
+  title: string;
+  thumbnailUrl: string;
+  sourceUrl: string | null;
+  creator: string | null;
+  credit: string | null;
+  licenseName: string | null;
+  licenseUrl: string | null;
+}
+
 export interface SpotifyTrack {
   spotifyTrackId: string;
   title: string;
@@ -80,12 +90,21 @@ export class BracketsApiService {
     return this.request(this.baseUrl, { method: 'POST', body: JSON.stringify(input),timeoutMs:120000 });
   }
 
+  async saveLogo(bracketId: number, logoUrl: string | null, logoAttribution: BracketLogoAttribution | null): Promise<void> {
+    await this.request(`${this.baseUrl}/${bracketId}/logo`, { method: 'PUT', json: { logoUrl, logoAttribution } });
+  }
+
   async update(bracketId: number, input: BracketInput): Promise<{invitations?:InvitationDelivery;statusEmails?:InvitationDelivery}> {
     return this.request(`${this.baseUrl}/${bracketId}`, { method: 'PUT', body: JSON.stringify(input),timeoutMs:120000 });
   }
 
   async saveSongs(bracketId: number | null, songs: BracketSong[], title: string, artist: string, resetHistory = false, metadataOnly = false): Promise<{ bracketId: number; songs: BracketSong[]; needsSetup: boolean }> {
     return this.request(`${this.baseUrl}${bracketId ? '/' + bracketId : ''}/songs`, { method: 'PUT', body: JSON.stringify({ songs, title, artist, resetHistory, metadataOnly }) });
+  }
+
+  searchLogos(bracketId: number | null, query: string, signal: AbortSignal): Promise<{ results: CommonsLogo[] }> {
+    const path = bracketId === null ? this.baseUrl : `${this.baseUrl}/${bracketId}`;
+    return this.request(`${path}/logo-search?${new URLSearchParams({ q: query })}`, { signal });
   }
 
   searchSpotify(bracketId: number | null, query: string, signal: AbortSignal): Promise<{ tracks: SpotifyTrack[] }> {

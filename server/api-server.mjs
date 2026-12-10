@@ -1,3 +1,5 @@
+import { parseBracketLogoUrl, saveBracketLogo } from './bracket-logo-attribution.mjs';
+import { CommonsLogoSearchError, searchCommonsLogos } from './commons-logo-search.mjs';
 import { submitSiteFeedback, listSiteFeedback, deleteSiteFeedback, updateSiteFeedback } from './site-feedback.mjs';
 import { createBracketChatEvents, getBracketChat, getBracketChatUnread, markBracketChatRead, postBracketChatMessage } from './bracket-chat.mjs';
 import { loadBracketSongColors, loadBracketSongRoster } from './bracket-song-colors.mjs';
@@ -372,6 +374,22 @@ const server = createServer(async (request, response) => {
     }
   }
 
+  const logoSearchPath = /^\/api\/admin\/brackets(?:\/\d+)?\/logo-search$/.test(url.pathname);
+  if (request.method === 'GET' && logoSearchPath) {
+    const query = (url.searchParams.get('q') ?? '').trim();
+    if (query.length < 2 || query.length > 200) {
+      send(400, { error: 'Enter a search term between 2 and 200 characters.' });
+      return;
+    }
+    try {
+      send(200, { results: await searchCommonsLogos(query) });
+    } catch (error) {
+      if (error instanceof CommonsLogoSearchError) send(error.status, { error: error.message });
+      else send(502, { error: 'Could not search Wikimedia Commons. Please try again.' });
+    }
+    return;
+  }
+
   const spotifySearchPath = url.pathname === '/api/admin/brackets/spotify-search'
     || /^\/api\/admin\/brackets\/\d+\/spotify-search$/.test(url.pathname);
   if (request.method === 'GET' && spotifySearchPath) {
@@ -429,6 +447,30 @@ const server = createServer(async (request, response) => {
     try {
       const groupId = Number((await pool.execute('SELECT group_id FROM users WHERE user_id = ?', [authenticatedUser.userId]))[0][0]?.group_id);
       if (!groupId) { send(400, { error: 'Your account is not connected to a group.' }); return; }
+      const logoRoute = url.pathname.match(/^\/api\/admin\/brackets\/(\d+)\/logo$/);
+      if (request.method === 'PUT' && logoRoute) {
+        const bracketId = Number(logoRoute[1]);
+        const input = await readJson(request);
+        if (!input || !Object.hasOwn(input,'logoUrl')) {
+          send(400,{error:'Provide a logo URL or null to remove it.'}); return;
+        }
+        const logoUrl = parseBracketLogoUrl(input.logoUrl);
+        const connection = await pool.getConnection();
+        try {
+          await connection.beginTransaction();
+          const [[bracket]] = await connection.execute(
+            'SELECT status,completed_at FROM brackets WHERE bracket_id=? AND group_id=? FOR UPDATE',[bracketId,groupId]);
+          if (!bracket) { await connection.rollback(); send(404,{error:'Bracket not found.'}); return; }
+          if (bracket.status!=='complete' && !bracket.completed_at) {
+            await connection.rollback(); send(409,{error:'Use Save changes to update an unfinished bracket.'}); return;
+          }
+          await saveBracketLogo(connection,bracketId,logoUrl,input.logoAttribution);
+          await connection.commit();
+          send(200,{saved:true});
+        } catch(error) { await connection.rollback(); throw error; }
+        finally { connection.release(); }
+        return;
+      }
       const visibilityRoute = url.pathname.match(/^\/api\/admin\/brackets\/(\d+)\/first-round-visibility$/);
       if (visibilityRoute && request.method === 'PUT') {
         const { showFullFirstRound } = await readJson(request);
@@ -640,7 +682,7 @@ const server = createServer(async (request, response) => {
       }
       if (request.method === 'GET' && url.pathname === '/api/admin/brackets') {
         const [rows] = await pool.execute(
-          `SELECT b.bracket_id AS bracketId,b.title,b.artist,b.logo_url AS logoUrl,b.draft_settings AS draftSettings,${effectiveBracketStatus} AS status,b.start_at AS startAt,b.paused_at AS pausedAt,
+          `SELECT b.bracket_id AS bracketId,b.title,b.artist,b.logo_url AS logoUrl,b.logo_attribution AS logoAttribution,b.draft_settings AS draftSettings,${effectiveBracketStatus} AS status,b.start_at AS startAt,b.paused_at AS pausedAt,
                   b.songs_per_session AS songsPerSession,b.session_duration_minutes AS sessionDurationMinutes,b.tiebreaker_option AS tiebreakerOption,b.automatic_emails_disabled AS automaticEmailsDisabled,b.anonymous,b.seeding_size AS seedingSize,b.randomization_mode AS randomizationMode,DATE_FORMAT(b.finale_at,'%Y-%m-%d') AS finaleAt,b.finale_start_round AS finaleStartRound,
                   COUNT(DISTINCT bs.bracket_song_id) AS songCount
            FROM brackets b LEFT JOIN bracket_songs bs ON bs.bracket_id=b.bracket_id
@@ -650,7 +692,7 @@ const server = createServer(async (request, response) => {
       if (request.method === 'GET' && /^\/api\/admin\/brackets\/\d+$/.test(url.pathname)) {
         const id = Number(url.pathname.split('/').at(-1));
         const [rows] = await pool.execute(
-          `SELECT b.bracket_id AS bracketId,b.title,b.artist,b.logo_url AS logoUrl,b.draft_settings AS draftSettings,${effectiveBracketStatus} AS status,b.start_at AS startAt,b.paused_at AS pausedAt,
+          `SELECT b.bracket_id AS bracketId,b.title,b.artist,b.logo_url AS logoUrl,b.logo_attribution AS logoAttribution,b.draft_settings AS draftSettings,${effectiveBracketStatus} AS status,b.start_at AS startAt,b.paused_at AS pausedAt,
                   b.songs_per_session AS songsPerSession,b.session_duration_minutes AS sessionDurationMinutes,b.tiebreaker_option AS tiebreakerOption,b.automatic_emails_disabled AS automaticEmailsDisabled,b.voting_reminder_hours AS votingReminderHours,b.anonymous,b.seeding_size AS seedingSize,b.randomization_mode AS randomizationMode,DATE_FORMAT(b.finale_at,'%Y-%m-%d') AS finaleAt,b.finale_start_round AS finaleStartRound
            FROM brackets b WHERE b.bracket_id=? AND b.group_id=?`, [id,groupId]);
         if (!rows.length) { send(404, { error:'Bracket not found.' }); return; }
@@ -666,8 +708,7 @@ const server = createServer(async (request, response) => {
       if (['POST','PUT'].includes(request.method) && (url.pathname === '/api/admin/brackets' || /^\/api\/admin\/brackets\/\d+$/.test(url.pathname))) {
         const input = await readJson(request), isUpdate = request.method === 'PUT';
         const title = String(input.title ?? '').trim();
-        const logoUrl = input.logoUrl == null ? null : typeof input.logoUrl === 'string' ? input.logoUrl.trim() || null : false;
-        if (logoUrl === false || (logoUrl && (logoUrl.length > 2048 || !/^https?:\/\/[^\s]+$/i.test(logoUrl)))) {send(400,{error:'Enter a valid HTTP or HTTPS logo URL.'});return;}
+        const logoUrl = parseBracketLogoUrl(input.logoUrl);
         const tiebreakerOption = input.tiebreakerOption ?? 'admin_pick';
         const randomizationMode=input.randomizationMode ?? null;
         if(randomizationMode!==null && !randomizationModes.includes(randomizationMode)) {send(400,{error:'Choose a valid song randomization option.'});return;}
@@ -721,7 +762,7 @@ const server = createServer(async (request, response) => {
               await applyLiveBracketEdit(connection,exists[0],existingEntries,liveInput,seeds);
               await saveAutomaticEmailSetting(connection,id,input.automaticEmailsDisabled);
               await saveVotingReminderSetting(connection,id,input.votingReminderHours);
-              if (input.logoUrl !== undefined) await connection.execute('UPDATE brackets SET logo_url=? WHERE bracket_id=?',[logoUrl,id]);
+              if (input.logoUrl !== undefined) await saveBracketLogo(connection,id,logoUrl,input.logoAttribution);
               await connection.execute("UPDATE brackets SET status=CASE WHEN status='draft' THEN 'active' ELSE status END,draft_settings=NULL WHERE bracket_id=?",[id]);
               await applySubmittedSessionSchedule(connection,id,groupId,input.sessionSchedule,{allowCompleted:authenticatedUser.user_role==='super'});
               await saveSessionPlaylists(connection,id,sessionPlaylists);
@@ -767,7 +808,7 @@ const server = createServer(async (request, response) => {
           await saveAutomaticEmailSetting(connection,id,input.automaticEmailsDisabled);
           await saveVotingReminderSetting(connection,id,input.votingReminderHours);
           await connection.execute('UPDATE brackets SET seeding_size=?,draft_settings=NULL WHERE bracket_id=?',[seedingSize??null,id]);
-          if (input.logoUrl !== undefined) await connection.execute('UPDATE brackets SET logo_url=? WHERE bracket_id=?',[logoUrl,id]);
+          if (input.logoUrl !== undefined) await saveBracketLogo(connection,id,logoUrl,input.logoAttribution);
           if(finalePlan!==undefined) await connection.execute('UPDATE brackets SET finale_at=?,finale_start_round=? WHERE bracket_id=?',[finalePlan.finaleAt,finalePlan.finaleStartRound,id]);
           const [memberRows]=await connection.execute(`SELECT user_id FROM users WHERE group_id=? AND user_id IN (${participants.map(()=>'?').join(',')})`,[groupId,...participants]);
           if (memberRows.length!==participants.length) { await connection.rollback(); send(400,{error:'One or more participants are not members of your group.'}); return; }
@@ -888,7 +929,7 @@ const server = createServer(async (request, response) => {
       const requestedGroupId = Number(url.searchParams.get('groupId') || groupId);
       if (!groupId || requestedGroupId !== groupId) { send(403,{error:'This bracket group is not available to your account.'}); return; }
       const [brackets] = await pool.execute(
-        `SELECT b.bracket_id AS bracketId,b.title,b.artist,b.logo_url AS logoUrl,b.bracket_year AS bracketYear,${effectiveBracketStatus} AS status,
+        `SELECT b.bracket_id AS bracketId,b.title,b.artist,b.logo_url AS logoUrl,b.logo_attribution AS logoAttribution,b.bracket_year AS bracketYear,${effectiveBracketStatus} AS status,
                 f.name AS groupName,
                 (SELECT COUNT(*) FROM bracket_songs bs WHERE bs.bracket_id=b.bracket_id) AS songCount,
                 (SELECT COUNT(*) FROM bracket_rounds r WHERE r.bracket_id=b.bracket_id) AS roundCount
@@ -1013,7 +1054,7 @@ const server = createServer(async (request, response) => {
     try {
       await finalizeClosedWeeks();
       const [bracketRows] = await pool.execute(
-        `SELECT b.bracket_id AS bracketId,b.title,b.artist,b.logo_url AS logoUrl,b.bracket_year AS bracketYear,b.tiebreaker_option AS tiebreakerOption,b.session_duration_minutes AS sessionDurationMinutes,
+        `SELECT b.bracket_id AS bracketId,b.title,b.artist,b.logo_url AS logoUrl,b.logo_attribution AS logoAttribution,b.bracket_year AS bracketYear,b.tiebreaker_option AS tiebreakerOption,b.session_duration_minutes AS sessionDurationMinutes,
                 b.start_at AS startAt,(b.start_at > NOW() AND b.status <> 'complete' AND b.completed_at IS NULL) AS isUpcoming,
                 ${effectiveBracketStatus} AS status,b.paused_at AS pausedAt,b.show_full_first_round AS showFullFirstRound,b.automatic_emails_disabled AS automaticEmailsDisabled,b.anonymous,b.seeding_size AS seedingSize,b.randomization_mode AS randomizationMode,DATE_FORMAT(b.finale_at,'%Y-%m-%d') AS finaleAt,b.finale_start_round AS finaleStartRound,${awaitingFinaleSql('b')} AS awaitingFinale,
                 (SELECT status FROM bracket_finale_sessions WHERE bracket_id=b.bracket_id) AS finaleStatus,
@@ -1384,7 +1425,7 @@ const server = createServer(async (request, response) => {
   const bracketId = Number(bracketMatch[1]);
   try {
     const [bracketRows] = await pool.execute(
-      `SELECT b.bracket_id AS bracketId, b.title, b.artist,b.logo_url AS logoUrl,b.tiebreaker_option AS tiebreakerOption,
+      `SELECT b.bracket_id AS bracketId, b.title, b.artist,b.logo_url AS logoUrl,b.logo_attribution AS logoAttribution,b.tiebreaker_option AS tiebreakerOption,
               b.bracket_year AS bracketYear, ${effectiveBracketStatus} AS status,b.automatic_emails_disabled AS automaticEmailsDisabled,b.anonymous,b.seeding_size AS seedingSize,b.randomization_mode AS randomizationMode,DATE_FORMAT(b.finale_at,'%Y-%m-%d') AS finaleAt,b.finale_start_round AS finaleStartRound,
               f.name AS groupName,
               (SELECT COUNT(*) FROM bracket_songs bs WHERE bs.bracket_id = b.bracket_id) AS songCount

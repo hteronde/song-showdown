@@ -1,3 +1,4 @@
+import { BracketLogoCreditComponent } from '../ui/bracket-logo-credit.component';
 import { BracketChatComponent } from '../chat/bracket-chat.component';
 import { VoteCommentTooltipComponent } from '../ui/vote-comment-tooltip.component';
 import { BracketTiebreakerComponent } from '../ui/bracket-tiebreaker.component';
@@ -33,7 +34,7 @@ interface RevealedRound {
     }>;
 }
 @Component({
-    selector: 'app-active-bracket-page', standalone: true, imports: [BracketChatComponent, VoteCommentTooltipComponent, BracketTiebreakerComponent, MatchupDialogDragDirective, SessionDateFieldsComponent, ResumeBracketDialogComponent, BracketEmailComposerComponent, RouterLink, FormsModule, BracketChampionComponent, BracketConnectorsDirective, CommonModule, AdminBallotEditorComponent, SongAlbumArtComponent, AlbumColorsDirective],
+    selector: 'app-active-bracket-page', standalone: true, imports: [BracketLogoCreditComponent, BracketChatComponent, VoteCommentTooltipComponent, BracketTiebreakerComponent, MatchupDialogDragDirective, SessionDateFieldsComponent, ResumeBracketDialogComponent, BracketEmailComposerComponent, RouterLink, FormsModule, BracketChampionComponent, BracketConnectorsDirective, CommonModule, AdminBallotEditorComponent, SongAlbumArtComponent, AlbumColorsDirective],
     templateUrl: './active-bracket-page.component.html',
     styleUrls: ['./active-bracket-page.component.css', '../ui/bracket-layout.css', '../ui/bracket-connectors.css']
 })

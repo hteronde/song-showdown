@@ -1,3 +1,4 @@
+import { BracketLogoCreditComponent } from '../ui/bracket-logo-credit.component';
 import { bracketDisplayName } from '../state/bracket-display-name';
 import { SessionDateFieldsComponent } from '../ui/session-date-fields.component';
 import { ResumeBracketDialogComponent } from '../ui/resume-bracket-dialog.component';
@@ -14,12 +15,12 @@ import { SessionSettings, previewSessionSchedule, sessionTimingKey, durationMinu
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { BracketsApiService, InvitationParticipant, SpotifyTrack, YouTubeVideo } from '../data-access/brackets-api.service';
-import { SessionPlaylist, BracketSession, BracketSessionsData, BracketInput, BracketParticipant, BracketRecord, BracketSong, TiebreakerOption, RandomizationMode } from '../data-access/bracket.model';
+import { BracketsApiService, CommonsLogo, InvitationParticipant, SpotifyTrack, YouTubeVideo } from '../data-access/brackets-api.service';
+import { SessionPlaylist, BracketSession, BracketSessionsData, BracketInput, BracketLogoAttribution, BracketParticipant, BracketRecord, BracketSong, TiebreakerOption, RandomizationMode } from '../data-access/bracket.model';
 type RestartSchedule = { startAt: string; finaleAt: string | null };
 
 @Component({
-    selector: 'app-brackets-page', standalone: true, imports: [RouterLink, SessionDateFieldsComponent, ResumeBracketDialogComponent, CommonModule, FormsModule, BracketEmailComposerComponent],
+    selector: 'app-brackets-page', standalone: true, imports: [BracketLogoCreditComponent, RouterLink, SessionDateFieldsComponent, ResumeBracketDialogComponent, CommonModule, FormsModule, BracketEmailComposerComponent],
     templateUrl: './brackets-page.component.html', styleUrls: ['./brackets-page.component.css']
 })
 export class BracketsPageComponent implements OnInit, OnDestroy {
@@ -66,6 +67,92 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
     dismissFormError(): void { this.error = ''; this.validationBannerDismissed = true; }
     fieldErrors: BracketFieldErrors = {};
     logoUrl = '';
+    logoAttribution: BracketLogoAttribution | null = null;
+
+    updateManualLogoUrl(value: string): void {
+        this.logoUrl = value;
+        if (this.logoAttribution?.imageUrl !== value.trim()) this.logoAttribution = null;
+    }
+
+    private completedBracketBaseline: string | null = null;
+
+    private completedBracketSettings(): string {
+        const { logoUrl, logoAttribution, sessionScheduleRevision, ...settings } = this.bracketInput();
+        return JSON.stringify(settings);
+    }
+
+    private async saveCompletedLogo(bracketId: number): Promise<void> {
+        this.saving = true;
+        try {
+            await this.bracketsApi.saveLogo(bracketId, this.logoUrl.trim() || null, this.logoAttribution);
+            await this.router.navigate(['/manage/brackets'], { state: { message: 'Bracket logo saved.' } });
+        } catch (error) {
+            this.error = this.message(error);
+        } finally {
+            this.saving = false;
+            this.changeDetector.markForCheck();
+        }
+    }
+
+    @ViewChild('logoSearchDialog') private logoSearchDialog?: ElementRef<HTMLDialogElement>;
+    private logoSearchRequest?: AbortController;
+    logoQuery = '';
+    logoResults: CommonsLogo[] = [];
+    logoSearchLoading = false;
+    logoSearchComplete = false;
+    logoSearchError = '';
+
+    openLogoSearch(): void {
+        this.logoQuery = this.artist.trim();
+        this.logoResults = [];
+        this.logoSearchComplete = false;
+        this.logoSearchError = '';
+        this.logoSearchDialog?.nativeElement.showModal();
+        if (this.logoQuery.length >= 2) void this.searchLogos();
+    }
+
+    async searchLogos(): Promise<void> {
+        const query = this.logoQuery.trim();
+        this.logoSearchRequest?.abort();
+        const request = this.logoSearchRequest = new AbortController();
+        this.logoResults = [];
+        this.logoSearchError = '';
+        this.logoSearchComplete = false;
+        this.logoSearchLoading = true;
+        try {
+            const { results } = await this.bracketsApi.searchLogos(this.editingId, query, request.signal);
+            if (request.signal.aborted) return;
+            this.logoResults = results;
+            this.logoSearchComplete = true;
+        } catch (error) {
+            if (!request.signal.aborted) this.logoSearchError = apiErrorMessage(error, 'Could not find logos.');
+        } finally {
+            if (!request.signal.aborted) {
+                this.logoSearchLoading = false;
+                this.changeDetector.markForCheck();
+            }
+        }
+    }
+
+    cancelLogoSearch(): void {
+        this.logoSearchRequest?.abort();
+        this.logoSearchLoading = false;
+    }
+
+    selectLogo(logo: CommonsLogo): void {
+        this.logoUrl = logo.thumbnailUrl;
+        this.logoAttribution = logo.sourceUrl ? {
+            imageUrl: logo.thumbnailUrl,
+            title: logo.title,
+            sourceUrl: logo.sourceUrl,
+            creator: logo.creator,
+            credit: logo.credit,
+            licenseName: logo.licenseName,
+            licenseUrl: logo.licenseUrl
+        } : null;
+        this.logoSearchDialog?.nativeElement.close();
+    }
+
     readonly failedBracketLogos = new Set<string>();
     title = '';
     artist = '';
@@ -645,6 +732,8 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         this.routeSubscription = this.route.paramMap.subscribe(() => { void this.loadRoute(); });
     }
     private async loadRoute(): Promise<void> {
+        this.logoSearchDialog?.nativeElement.close();
+        this.cancelLogoSearch();
         this.readController.abort();
         const controller = this.readController = new AbortController();
         await this.load(controller.signal);
@@ -720,6 +809,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             this.editingStatus = item.status;
             this.editingId = item.bracketId;
             this.logoUrl = item.logoUrl ?? '';
+            this.logoAttribution = item.logoAttribution ?? null;
             this.title = item.title;
             this.artist = item.artist;
             this.songCount = Number(item.songCount);
@@ -760,6 +850,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
                     }
                 }
             }
+            this.completedBracketBaseline = item.status === 'complete' ? this.completedBracketSettings() : null;
             this.showValidationErrors = false;
             this.fieldErrors = {};
         }
@@ -1096,6 +1187,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             this.sessionToastTimer = setTimeout(() => { this.sessionToastMessage = ''; this.changeDetector.markForCheck(); }, 5000);
     }
     ngOnDestroy(): void {
+        this.cancelLogoSearch();
         this.youtubeLookupController?.abort();
         clearTimeout(this.spotifySearchTimer);
         this.spotifySearchController?.abort();
@@ -1183,7 +1275,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         this.savingDraft = true;
         try {
             const duration = durationMinutes(this.durationValue, this.durationUnit);
-            const result = await this.bracketsApi.saveDraft(this.editingId, { title: this.title, artist: this.artist, logoUrl: this.logoUrl, songCount: this.songCount, songs: this.songs, sessionPlaylists: this.sessionPlaylistsPayload(), participantIds: this.participantIds, participantRoles: this.participantRoles, startAt: this.startAt || null, songsPerSession: this.songsPerSession, sessionDurationMinutes: this.noSessionTimer ? null : duration, durationValue: this.durationValue, durationUnit: this.durationUnit, finaleAt: this.finaleDate || null, finaleStartRound: this.finaleStartRound, seedingSize: this.useSeeds ? this.seedingSize : null, randomizationMode: this.randomizationMode, tiebreakerOption: this.tiebreakerOption, automaticEmailsDisabled: this.automaticEmailsDisabled, votingReminderHours: this.votingReminderHoursToSave, anonymous: this.anonymous, sessionSchedule: this.sessions.length ? this.sessionSchedulePayload() : undefined });
+            const result = await this.bracketsApi.saveDraft(this.editingId, { title: this.title, artist: this.artist, logoUrl: this.logoUrl, logoAttribution: this.logoAttribution, songCount: this.songCount, songs: this.songs, sessionPlaylists: this.sessionPlaylistsPayload(), participantIds: this.participantIds, participantRoles: this.participantRoles, startAt: this.startAt || null, songsPerSession: this.songsPerSession, sessionDurationMinutes: this.noSessionTimer ? null : duration, durationValue: this.durationValue, durationUnit: this.durationUnit, finaleAt: this.finaleDate || null, finaleStartRound: this.finaleStartRound, seedingSize: this.useSeeds ? this.seedingSize : null, randomizationMode: this.randomizationMode, tiebreakerOption: this.tiebreakerOption, automaticEmailsDisabled: this.automaticEmailsDisabled, votingReminderHours: this.votingReminderHoursToSave, anonymous: this.anonymous, sessionSchedule: this.sessions.length ? this.sessionSchedulePayload() : undefined });
             this.editingId = result.bracketId;
             this.editingStatus = 'draft';
             await this.router.navigate(['/manage/brackets'], { state: { message: 'Draft saved. You can reopen it and finish setting up the bracket later.' } });
@@ -1206,11 +1298,21 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         this.submitBracketDialog.nativeElement.close();
         await this.save(false, true);
     }
+    private bracketInput(resetHistory = false, schedule?: RestartSchedule): BracketInput {
+        const sessionDurationMinutes = durationMinutes(this.durationValue, this.durationUnit);
+        return { seedingSize: this.useSeeds ? this.seedingSize : null, logoUrl: this.logoUrl.trim() || null, logoAttribution: this.logoAttribution, finaleAt: this.finaleDate || null, finaleStartRound: this.finaleStartRound, resetHistory, automaticEmailsDisabled: this.automaticEmailsDisabled, votingReminderHours: this.votingReminderHoursToSave, anonymous: this.anonymous, randomizationMode: this.randomizationMode, title: this.title, artist: this.artist, songCount: this.songCount, songList: this.songList, songs: this.songs, sessionPlaylists: this.sessionPlaylistsPayload(), participantIds: this.participantIds, participantRoles: this.participantRoles, startAt: this.startAt ? new Date(this.startAt).toISOString() : '', songsPerSession: this.songsPerSession, tiebreakerOption: this.tiebreakerOption, sessionDurationMinutes: this.noSessionTimer ? null : sessionDurationMinutes, sessionSchedule: schedule ? undefined : this.changedSessionSchedule(), sessionScheduleRevision: this.savedSessions.length ? this.sessionsRevision : undefined, ...schedule };
+    }
     async save(resetHistory = false, confirmed = false, schedule?: RestartSchedule): Promise<void> {
         if (this.saving || this.sessionsSaving)
             return;
         this.error = '';
         this.success = '';
+        if (this.editingId !== null && this.editingStatus === 'complete' &&
+            this.completedBracketBaseline !== null && this.completedBracketSettings() === this.completedBracketBaseline) {
+            this.fieldErrors = {};
+            await this.saveCompletedLogo(this.editingId);
+            return;
+        }
         this.showValidationErrors = true;
         this.validationBannerDismissed = false;
         if (!this.validateFields()) {
@@ -1244,8 +1346,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         }
         this.saving = true;
         try {
-            const sessionDurationMinutes = durationMinutes(this.durationValue, this.durationUnit);
-            const body: BracketInput = { seedingSize: this.useSeeds ? this.seedingSize : null, logoUrl: this.logoUrl.trim() || null, finaleAt: this.finaleDate || null, finaleStartRound: this.finaleStartRound, resetHistory, automaticEmailsDisabled: this.automaticEmailsDisabled, votingReminderHours: this.votingReminderHoursToSave, anonymous: this.anonymous, randomizationMode: this.randomizationMode, title: this.title, artist: this.artist, songCount: this.songCount, songList: this.songList, songs: this.songs, sessionPlaylists: this.sessionPlaylistsPayload(), participantIds: this.participantIds, participantRoles: this.participantRoles, startAt: new Date(this.startAt).toISOString(), songsPerSession: this.songsPerSession, tiebreakerOption: this.tiebreakerOption, sessionDurationMinutes: this.noSessionTimer ? null : sessionDurationMinutes, sessionSchedule: schedule ? undefined : this.changedSessionSchedule(), sessionScheduleRevision: this.savedSessions.length ? this.sessionsRevision : undefined, ...schedule };
+            const body = this.bracketInput(resetHistory, schedule);
             const wasEditing = this.editingId !== null;
             const result = wasEditing ? await this.bracketsApi.update(this.editingId!, body) : await this.bracketsApi.create(body);
             this.saving = false;
@@ -1334,7 +1435,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         if (!this.editingId || this.votingReminderError)
             return;
         const duration = durationMinutes(this.durationValue, this.durationUnit);
-        await this.createDuplicate(this.editingId, { title: this.title, artist: this.artist, logoUrl: this.logoUrl, songCount: this.songCount, songs: this.songs, sessionPlaylists: this.sessionPlaylistsPayload(), participantIds: this.participantIds, participantRoles: this.participantRoles, startAt: this.startAt || null, songsPerSession: this.songsPerSession, sessionDurationMinutes: this.noSessionTimer ? null : duration, durationValue: this.durationValue, durationUnit: this.durationUnit, finaleAt: this.finaleDate || null, finaleStartRound: this.finaleStartRound, seedingSize: this.useSeeds ? this.seedingSize : null, randomizationMode: this.randomizationMode, tiebreakerOption: this.tiebreakerOption, automaticEmailsDisabled: this.automaticEmailsDisabled, votingReminderHours: this.votingReminderHoursToSave, anonymous: this.anonymous, sessionSchedule: this.sessions.length ? this.sessionSchedulePayload() : undefined });
+        await this.createDuplicate(this.editingId, { title: this.title, artist: this.artist, logoUrl: this.logoUrl, logoAttribution: this.logoAttribution, songCount: this.songCount, songs: this.songs, sessionPlaylists: this.sessionPlaylistsPayload(), participantIds: this.participantIds, participantRoles: this.participantRoles, startAt: this.startAt || null, songsPerSession: this.songsPerSession, sessionDurationMinutes: this.noSessionTimer ? null : duration, durationValue: this.durationValue, durationUnit: this.durationUnit, finaleAt: this.finaleDate || null, finaleStartRound: this.finaleStartRound, seedingSize: this.useSeeds ? this.seedingSize : null, randomizationMode: this.randomizationMode, tiebreakerOption: this.tiebreakerOption, automaticEmailsDisabled: this.automaticEmailsDisabled, votingReminderHours: this.votingReminderHoursToSave, anonymous: this.anonymous, sessionSchedule: this.sessions.length ? this.sessionSchedulePayload() : undefined });
     }
     private async createDuplicate(bracketId: number, input: Record<string, unknown> = {}): Promise<void> {
         if (this.duplicatingId != null || this.saving || this.sessionsSaving)
@@ -1416,7 +1517,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         if (!this.participantIds.some(id=>this.participantRoles[id]==='commissioner'))this.fieldErrors.participants='Select at least one participant with the Commissioner role.';
         return Object.keys(this.fieldErrors).length === 0;
     }
-    private resetForm(): void { this.updateSpotifyQuery(''); this.resetYouTubeLookup(); this.participantRoles = {}; this.invitations = []; this.invitationNotice = ''; this.editingId = null; this.sessionPlaylists = []; this.playlistDraft = []; this.sessionStoredDraft = false; this.savedSessions = []; this.scheduleBaseline = null; this.lastPreviewTimingKey = ''; this.sessions = []; this.sessionsError = ''; this.sessionsNotice = ''; this.sessionsRevision = ''; this.editingStatus = null; this.useSeeds = false; this.seedingSize = 4; this.randomizationMode = 'none'; this.anonymous = false; this.automaticEmailsDisabled = false; this.sendVotingReminders = false; this.votingReminderHours = null; this.tiebreakerOption = 'admin_pick'; this.title = ''; this.artist = ''; this.logoUrl = ''; this.songCount = 16; this.songList = ''; this.songs = []; this.songDraft = this.emptySong(); this.songError = ''; this.participantIds = []; this.startAt = ''; this.finaleDate = ''; this.finaleStartRound = null; this.songsPerSession = 2; this.noSessionTimer = false; this.durationValue = 1; this.durationUnit = 'weeks'; this.error = ''; this.success = ''; this.showValidationErrors = false; this.fieldErrors = {}; }
+    private resetForm(): void { this.updateSpotifyQuery(''); this.resetYouTubeLookup(); this.participantRoles = {}; this.invitations = []; this.invitationNotice = ''; this.editingId = null; this.completedBracketBaseline = null; this.sessionPlaylists = []; this.playlistDraft = []; this.sessionStoredDraft = false; this.savedSessions = []; this.scheduleBaseline = null; this.lastPreviewTimingKey = ''; this.sessions = []; this.sessionsError = ''; this.sessionsNotice = ''; this.sessionsRevision = ''; this.editingStatus = null; this.useSeeds = false; this.seedingSize = 4; this.randomizationMode = 'none'; this.anonymous = false; this.automaticEmailsDisabled = false; this.sendVotingReminders = false; this.votingReminderHours = null; this.tiebreakerOption = 'admin_pick'; this.title = ''; this.artist = ''; this.logoUrl = ''; this.logoAttribution = null; this.songCount = 16; this.songList = ''; this.songs = []; this.songDraft = this.emptySong(); this.songError = ''; this.participantIds = []; this.startAt = ''; this.finaleDate = ''; this.finaleStartRound = null; this.songsPerSession = 2; this.noSessionTimer = false; this.durationValue = 1; this.durationUnit = 'weeks'; this.error = ''; this.success = ''; this.showValidationErrors = false; this.fieldErrors = {}; }
     private setDuration(minutes: number): void {
         if (minutes % 10080 === 0) {
             this.durationUnit = 'weeks';

@@ -1,9 +1,10 @@
+import {logoAttributionFor} from './bracket-logo-attribution.mjs';
 import {randomizationModes} from './round-randomization.mjs';
 import {requireCommissioner} from './bracket-roles.mjs';
 import {saveAutomaticEmailSetting,validateVotingReminderHours} from './bracket-email-settings.mjs';
 import {validateSessionPlaylists} from './session-playlists.mjs';
 const fail=(status,message)=>Object.assign(new Error(message),{status});
-const draftKeys=['automaticEmailsDisabled','votingReminderHours','sessionPlaylists','sessionSchedule','logoUrl','songCount','songs','participantIds','participantRoles','startAt','songsPerSession','sessionDurationMinutes','durationValue','durationUnit','finaleAt','finaleStartRound','seedingSize','randomizationMode','tiebreakerOption','anonymous'];
+const draftKeys=['automaticEmailsDisabled','votingReminderHours','sessionPlaylists','sessionSchedule','logoUrl','logoAttribution','songCount','songs','participantIds','participantRoles','startAt','songsPerSession','sessionDurationMinutes','durationValue','durationUnit','finaleAt','finaleStartRound','seedingSize','randomizationMode','tiebreakerOption','anonymous'];
 export function parseDraftSettings(value) {
   if(!value)return {};
   return typeof value==='string'?JSON.parse(value):value;
@@ -15,6 +16,11 @@ export function bracketListRecord({draftSettings,...row}) {
     ...row,
     songCount:settings.songCount??row.songCount,
     logoUrl:Object.hasOwn(settings,'logoUrl')?settings.logoUrl:row.logoUrl,
+    ...(Object.hasOwn(settings,'logoAttribution')
+      ? {logoAttribution:settings.logoAttribution}
+      : Object.hasOwn(row,'logoAttribution') && Object.hasOwn(settings,'logoUrl')
+        ? {logoAttribution:logoAttributionFor(settings.logoUrl,row.logoAttribution)}
+        : {}),
     tiebreakerOption:settings.tiebreakerOption??row.tiebreakerOption
   };
 }
@@ -24,6 +30,9 @@ export function prepareBracketDraft(input) {
   if(!artist)throw fail(400,'Theme is required to save a draft.');
   if(title.length>160||artist.length>160)throw fail(400,'Title and Theme must each be 160 characters or fewer.');
   const settings=Object.fromEntries(draftKeys.filter(key=>Object.hasOwn(input,key)).map(key=>[key,input[key]]));
+  if(Object.hasOwn(settings,'logoAttribution')) {
+    settings.logoAttribution=logoAttributionFor(settings.logoUrl?.trim?.(),settings.logoAttribution);
+  }
   if(Array.isArray(settings.participantIds) && settings.participantIds.length)requireCommissioner(settings.participantIds,settings.participantRoles??{});
   validateVotingReminderHours(settings.votingReminderHours,settings.sessionDurationMinutes);
   if(settings.sessionPlaylists!==undefined)settings.sessionPlaylists=validateSessionPlaylists(settings.sessionPlaylists);
@@ -52,6 +61,9 @@ export async function saveBracketDraft(c,{bracketId,groupId,userId,input}) {
 export function restoreBracketDraft(row,songs) {
   const stored=row.status==='draft'?parseDraftSettings(row.draftSettings):{};
   const {songs:draftSongs, ...settings}=stored;
+  if(Object.hasOwn(settings,'logoUrl') && !Object.hasOwn(settings,'logoAttribution') && row.logoAttribution) {
+    settings.logoAttribution=logoAttributionFor(settings.logoUrl,row.logoAttribution);
+  }
   const restoredSongs=songs.map(song=>{
     const draft=Array.isArray(draftSongs)?draftSongs.find(item=>item.bracketSongId!=null?Number(item.bracketSongId)===Number(song.bracketSongId):item.title===song.title):null;
     return draft && Object.hasOwn(draft,'assignedSeed')?{...song,assignedSeed:draft.assignedSeed}:song;

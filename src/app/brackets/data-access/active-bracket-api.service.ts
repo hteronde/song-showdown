@@ -1,4 +1,4 @@
-import type { SessionPlaylist, TiebreakerOption } from './bracket.model';
+import type { BracketLogoAttribution, SessionPlaylist, TiebreakerOption } from './bracket.model';
 import {BracketSession} from './bracket.model';
 import { apiRequest } from '../../shared/data-access/api-client';
 import { Injectable } from '@angular/core';
@@ -67,7 +67,7 @@ export interface ActiveBracketVotingData {
   awaitingFinale: boolean;
   canViewBallots: boolean;
   ballotEditingRound: number | null;
-  bracket: { hasMultipleArtists?: boolean | number; tiebreakerOption?: TiebreakerOption; showFullFirstRound?: boolean | number; automaticEmailsDisabled?:boolean; startAt?: string | null; bracketId: number; title: string; artist: string; logoUrl?: string | null; bracketYear: number | null; status: string; sessionDurationMinutes: number | null; finaleAt: string | null; finaleStartRound: number | null; finaleSessionStartRound?: number | null; finaleStatus?: string | null; pausedAt: string | null; randomizationMode: 'none' | 'round1' | 'each_round'; songCount: number };
+  bracket: { hasMultipleArtists?: boolean | number; tiebreakerOption?: TiebreakerOption; showFullFirstRound?: boolean | number; automaticEmailsDisabled?:boolean; startAt?: string | null; bracketId: number; title: string; artist: string; logoUrl?: string | null; logoAttribution?: BracketLogoAttribution | null; bracketYear: number | null; status: string; sessionDurationMinutes: number | null; finaleAt: string | null; finaleStartRound: number | null; finaleSessionStartRound?: number | null; finaleStatus?: string | null; pausedAt: string | null; randomizationMode: 'none' | 'round1' | 'each_round'; songCount: number };
   finaleModeActive: boolean;
   currentWeekNumber: number | null;
   weeks: VotingWeek[];

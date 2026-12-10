@@ -39,7 +39,12 @@
       <h1 [title]="bracketDisplayName(bracketData.bracket)">{{ bracketDisplayName(bracketData.bracket) }}</h1>
       <p class="hero-subtitle">{{ isComplete ? 'This bracket is complete. Explore every matchup and the final results below.' : awaitingFinale ? 'The online rounds are complete. Follow the upcoming finale matchups below.' : finaleModeActive ? 'Follow the bracket live as the admin records your show-of-hands votes.' : 'Pick your winners and follow the matchups as the bracket unfolds.' }}</p>
     </div>
-    <img class="bracket-hero-logo" *ngIf="bracketData.bracket.logoUrl && !failedCoverUrls.has(bracketData.bracket.logoUrl!)" [src]="bracketData.bracket.logoUrl" [alt]="bracketData.bracket.artist + ' logo'" referrerpolicy="no-referrer" (error)="coverFailed(bracketData.bracket.logoUrl!)">
+    <figure class="bracket-hero-artwork" *ngIf="bracketData.bracket.logoUrl && !failedCoverUrls.has(bracketData.bracket.logoUrl!)">
+      <img class="bracket-hero-logo" [src]="bracketData.bracket.logoUrl" [alt]="bracketData.bracket.artist + ' logo'" referrerpolicy="no-referrer" (error)="coverFailed(bracketData.bracket.logoUrl!)">
+      <figcaption *ngIf="bracketData.bracket.logoAttribution">
+        <app-bracket-logo-credit [attribution]="bracketData.bracket.logoAttribution" [logoUrl]="bracketData.bracket.logoUrl"></app-bracket-logo-credit>
+      </figcaption>
+    </figure>
     <div class="hero-art" *ngIf="!bracketData.bracket.logoUrl || failedCoverUrls.has(bracketData.bracket.logoUrl!)" aria-label="Record illustration"><div class="vinyl"><div class="vinyl-ring"></div><div class="vinyl-ring ring-two"></div><div class="vinyl-center"><span>{{ bracketData.bracket.artist | slice:0:2 | uppercase }}</span></div><div class="vinyl-hole"></div></div><div class="art-caption">SIDE A <span>✳</span> {{ bracketData.bracket.bracketYear || 'NOW' }} — ∞</div></div>
   </section>
 

@@ -32,10 +32,40 @@
         </div>
         <div class="field">
           <label for="bracket-logo">Logo</label>
-          <input id="bracket-logo" name="logoUrl" type="url" maxlength="2048" [(ngModel)]="logoUrl" placeholder="https://example.com/logo.png">
+          <div class="logo-search-controls">
+            <input id="bracket-logo" name="logoUrl" type="url" maxlength="2048" [ngModel]="logoUrl" (ngModelChange)="updateManualLogoUrl($event)" placeholder="https://example.com/logo.png">
+            <button class="cancel" type="button" aria-haspopup="dialog" aria-controls="logo-search-dialog" (click)="openLogoSearch()">Find Logo</button>
+          </div>
+          <app-bracket-logo-credit [attribution]="logoAttribution" [logoUrl]="logoUrl.trim()"></app-bracket-logo-credit>
         </div>
       </div>
     </section>
+    <dialog #logoSearchDialog id="logo-search-dialog" class="song-dialog" aria-labelledby="logo-search-title" (close)="cancelLogoSearch()">
+      <h3 id="logo-search-title">Logo and artwork suggestions</h3>
+      <form class="field" (ngSubmit)="searchLogos()">
+        <label for="logo-search-query">Search Wikimedia Commons</label>
+        <div class="logo-search-controls">
+          <input id="logo-search-query" name="logoQuery" type="search" [(ngModel)]="logoQuery" maxlength="200" autofocus>
+          <button class="cancel" type="submit" [disabled]="logoQuery.trim().length < 2">Search</button>
+        </div>
+      </form>
+      <p *ngIf="logoSearchLoading" class="hint" role="status">Searching Wikimedia Commons…</p>
+      <p *ngIf="logoSearchError" class="field-error" role="alert">{{ logoSearchError }}</p>
+      <p *ngIf="logoSearchComplete && !logoResults.length" class="hint" role="status">No images found. Try another search term.</p>
+      <p *ngIf="logoResults.length" class="hint">Check the Commons file page for reuse and credit requirements before choosing an image.</p>
+      <ul *ngIf="logoResults.length" class="logo-search-results">
+        <li *ngFor="let logo of logoResults">
+          <img [src]="logo.thumbnailUrl" [alt]="logo.title" loading="lazy" referrerpolicy="no-referrer">
+          <strong>{{ logo.title }}</strong>
+          <small *ngIf="logo.creator || logo.credit">{{ logo.creator }}{{ logo.creator && logo.credit ? ' · ' : '' }}{{ logo.credit }}</small>
+          <a *ngIf="logo.licenseUrl; else licenseText" [href]="logo.licenseUrl" target="_blank" rel="noopener noreferrer">{{ logo.licenseName || 'License' }}</a>
+          <ng-template #licenseText><small *ngIf="logo.licenseName">{{ logo.licenseName }}</small></ng-template>
+          <a *ngIf="logo.sourceUrl" [href]="logo.sourceUrl" target="_blank" rel="noopener noreferrer">View on Commons ↗</a>
+          <button class="cancel" type="button" (click)="selectLogo(logo)" [disabled]="!logo.sourceUrl" [attr.aria-label]="'Use ' + logo.title">Use this image</button>
+        </li>
+      </ul>
+      <div class="song-modal-actions"><button class="cancel" type="button" (click)="logoSearchDialog.close()">Cancel</button></div>
+    </dialog>
     <section class="bracket-form-section" aria-labelledby="songs-summary-heading" [hidden]="pageMode === 'add' && wizardStep !== 1">
       <h3 id="songs-summary-heading" tabindex="-1">Songs</h3>
       <div class="form-grid">
@@ -433,7 +463,9 @@
           [routerLink]="['/manage/brackets', bracket.bracketId, 'edit']" [attr.aria-label]="'Edit ' + bracketDisplayName(bracket)">
           <img [src]="bracket.logoUrl" alt="" loading="lazy" referrerpolicy="no-referrer" (error)="failedBracketLogos.add(bracket.logoUrl!)">
         </a>
-        <div><h2><a [routerLink]="['/manage/brackets', bracket.bracketId, 'edit']">{{ bracketDisplayName(bracket) }}</a></h2><div class="muted"><ng-container *ngIf="bracket.title.trim()">{{ bracket.artist }} · </ng-container>{{ bracket.songCount }} songs · {{ bracket.pausedAt ? 'on hold' : bracket.status }}<span *ngIf="bracket.startAt && bracket.status !== 'complete'"> · starts {{ bracket.startAt | date:'medium' }}</span></div><div class="muted">Tiebreaker option: {{ tiebreakerLabels[bracket.tiebreakerOption] }}</div></div>
+        <div><h2><a [routerLink]="['/manage/brackets', bracket.bracketId, 'edit']">{{ bracketDisplayName(bracket) }}</a></h2><div class="muted"><ng-container *ngIf="bracket.title.trim()">{{ bracket.artist }} · </ng-container>{{ bracket.songCount }} songs · {{ bracket.pausedAt ? 'on hold' : bracket.status }}<span *ngIf="bracket.startAt && bracket.status !== 'complete'"> · starts {{ bracket.startAt | date:'medium' }}</span></div><div class="muted">Tiebreaker option: {{ tiebreakerLabels[bracket.tiebreakerOption] }}</div>
+          <app-bracket-logo-credit *ngIf="bracket.logoUrl && !failedBracketLogos.has(bracket.logoUrl)" [attribution]="bracket.logoAttribution" [logoUrl]="bracket.logoUrl"></app-bracket-logo-credit>
+        </div>
       </div>
       <div class="actions"><button *ngIf="bracket.status === 'active'" [disabled]="pauseSavingId === bracket.bracketId" (click)="togglePaused(bracket)">{{ pauseSavingId === bracket.bracketId ? 'Saving…' : bracket.pausedAt ? 'Resume' : 'Pause' }}</button><button (click)="edit(bracket)">Edit</button><button *ngIf="isSuper" (click)="duplicateBracket(bracket)" [disabled]="duplicatingId != null">{{ duplicatingId === bracket.bracketId ? 'Duplicating…' : 'Duplicate' }}</button><button *ngIf="isSuper" (click)="remove(bracket)" aria-haspopup="dialog" aria-controls="delete-bracket-dialog" [disabled]="deletingBracketIds.has(bracket.bracketId)">{{ deletingBracketIds.has(bracket.bracketId) ? 'Deleting…' : 'Delete' }}</button></div></article>
   </div>

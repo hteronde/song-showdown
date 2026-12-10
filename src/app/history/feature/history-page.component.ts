@@ -1,3 +1,4 @@
+import { BracketLogoCreditComponent } from '../../brackets/ui/bracket-logo-credit.component';
 import { BracketChatComponent } from '../../brackets/chat/bracket-chat.component';
 import { Store } from '@ngrx/store';
 import { HistoryActions } from '../../state/app.actions';
@@ -24,7 +25,7 @@ import { HistoryApiService } from '../data-access/history-api.service';
 @Component({
     selector: 'app-history-page',
     standalone: true,
-    imports: [BracketChatComponent, VoteCommentTooltipComponent, BracketTiebreakerComponent, MatchupDialogDragDirective, RouterLink, BracketChampionComponent, BracketConnectorsDirective, CommonModule, FormsModule, AdminBallotEditorComponent, SongAlbumArtComponent, AlbumColorsDirective, BracketAnalysisComponent, BracketViewToggleComponent],
+    imports: [BracketLogoCreditComponent, BracketChatComponent, VoteCommentTooltipComponent, BracketTiebreakerComponent, MatchupDialogDragDirective, RouterLink, BracketChampionComponent, BracketConnectorsDirective, CommonModule, FormsModule, AdminBallotEditorComponent, SongAlbumArtComponent, AlbumColorsDirective, BracketAnalysisComponent, BracketViewToggleComponent],
     templateUrl: './history-page.component.html',
     styleUrls: ['./history-page.component.css', '../../brackets/ui/bracket-layout.css', '../../brackets/ui/bracket-connectors.css']
 })

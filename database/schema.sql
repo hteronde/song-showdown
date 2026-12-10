@@ -50,6 +50,7 @@ CREATE TABLE brackets (
   title VARCHAR(160) NOT NULL,
   artist VARCHAR(160) NOT NULL,
   logo_url VARCHAR(2048) NULL,
+  logo_attribution JSON NULL,
   draft_settings JSON NULL,
   bracket_year SMALLINT UNSIGNED NULL,
   start_at DATETIME(6) NULL,
