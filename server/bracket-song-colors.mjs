@@ -66,15 +66,18 @@ function toLab(fill) {
 export function bracketSongColors(songs, coverColors = new Map()) {
   const keys = songs.map(albumKey);
   const covers = new Map();
+  const songCounts = new Map();
   songs.forEach((song, index) => {
     const key = keys[index];
     if (!key) return;
+    songCounts.set(key, (songCounts.get(key) ?? 0) + 1);
     const url = song.albumCoverUrl || '';
     const existing = covers.get(key);
     if (existing === undefined || (url && (!existing || url < existing))) covers.set(key, url);
   });
 
-  const albums = [...covers.keys()].sort();
+  const bySongCount = (a, b) => songCounts.get(b) - songCounts.get(a);
+  const albums = [...covers.keys()].sort().sort(bySongCount);
   const shadesByAlbum = new Map(albums.map(album => [
     album, (coverColors.get(covers.get(album)) ?? []).map(fill => ({ fill, lab: toLab(fill) }))
   ]));
@@ -96,7 +99,7 @@ export function bracketSongColors(songs, coverColors = new Map()) {
     const priorityA = darkPriority(shadesA);
     const priorityB = darkPriority(shadesB);
     // Nearly identical dark dominants go to the cover with the less colorful alternative.
-    return monochromePriority || (priorityA === priorityB
+    return bySongCount(a, b) || monochromePriority || (priorityA === priorityB
       ? (Number.isFinite(priorityA) ? alternateChroma(shadesA) - alternateChroma(shadesB) : 0)
       : priorityA - priorityB);
   });
@@ -107,7 +110,7 @@ export function bracketSongColors(songs, coverColors = new Map()) {
     assigned.push(lab);
   };
 
-  // Reserve distinct dominant colors before trying secondary colors.
+  // Reserve dominant colors in order of album representation before trying secondary shades.
   for (const skip of [0, 1]) {
     for (const album of skip ? albums : dominantOrder) {
       if (colors.has(album)) continue;

@@ -20,7 +20,8 @@ test('a distinct dominant shade is reserved before assigning secondary cover sha
     { entryId: 2, album: 'B', albumCoverUrl: 'b' },
     { entryId: 3, album: 'C', albumCoverUrl: 'c' },
     { entryId: 4, album: 'B', albumCoverUrl: 'b' },
-    { entryId: 5, album: 'D' }
+    { entryId: 5, album: 'D' },
+    { entryId: 6, album: 'A', albumCoverUrl: 'a' }
   ];
   const covers = new Map([
     ['a', ['#a02020']],
@@ -32,6 +33,24 @@ test('a distinct dominant shade is reserved before assigning secondary cover sha
   assert.match(colors.get(5), /^#[0-9a-f]{6}$/);
   assert.equal(new Set(colors.values()).size, 4);
   assert.deepEqual(bracketSongColors([...songs].reverse(), covers), colors);
+});
+
+test('albums with more songs take priority when dominant cover colors collide', () => {
+  const albums = [
+    { album: 'First alphabetically', albumCoverUrl: 'a', count: 1 },
+    { album: 'Two songs', albumCoverUrl: 'b', count: 2 },
+    { album: 'Three songs', albumCoverUrl: 'c', count: 3 }
+  ];
+  const songs = albums.flatMap(({count, ...album}) => Array.from({length: count}, () => album))
+    .map((album, index) => ({...album, entryId: index + 1}));
+  const samples = new Map([
+    ['a', ['#a02020', '#e6d093']],
+    ['b', ['#a12020', '#2233bb']],
+    ['c', ['#a22020', '#559933']]
+  ]);
+  const colors = bracketSongColors(songs, samples);
+  assert.deepEqual([...colors.values()], ['#e6d093', '#2233bb', '#2233bb', '#a22020', '#a22020', '#a22020']);
+  assert.deepEqual(bracketSongColors([...songs].reverse(), samples), colors);
 });
 
 test('a monochrome album keeps its cover shade when a similar dominant has alternatives', () => {
