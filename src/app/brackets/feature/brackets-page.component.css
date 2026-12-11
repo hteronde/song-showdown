@@ -690,6 +690,11 @@
   cursor: pointer;
 }
 
+.seed-help-link:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
 .seed-help-link:focus-visible {
   outline: 2px solid #66816a;
   outline-offset: 3px;
@@ -1243,3 +1248,14 @@
   align-self: start;
   margin-top: auto;
 }
+
+.song-step-list { margin-top: 14px; }
+
+.song-slots {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+}
+
+.song-slots .hint { margin: 0; }

@@ -17,6 +17,14 @@ import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild 
 import { FormsModule } from '@angular/forms';
 import { BracketsApiService, CommonsLogo, InvitationParticipant, SpotifyTrack, YouTubeVideo } from '../data-access/brackets-api.service';
 import { SessionPlaylist, BracketSession, BracketSessionsData, BracketInput, BracketLogoAttribution, BracketParticipant, BracketRecord, BracketSong, TiebreakerOption, RandomizationMode } from '../data-access/bracket.model';
+type SongSlot = {
+    query: string;
+    song: BracketSong | null;
+    youtubeRequest?: AbortController;
+    youtubeVideos?: YouTubeVideo[];
+    youtubeMessage?: string;
+};
+
 type RestartSchedule = { startAt: string; finaleAt: string | null };
 
 @Component({
@@ -261,6 +269,131 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
     editingSongIndex: number | null = null;
     @ViewChild('songsManagerDialog')
     songsManagerDialog?: ElementRef<HTMLDialogElement>;
+    songSlots: SongSlot[] = [];
+    activeSongSlot: number | null = null;
+    slotTracks: SpotifyTrack[] = [];
+    slotSearchLoading = false;
+    slotSearchMessage = '';
+    private slotRequest?: AbortController;
+    private slotTimer?: ReturnType<typeof setTimeout>;
+
+    get stagedSlotCount(): number { return this.songSlots.filter(slot => slot.song).length; }
+
+    get slotYouTubeLoading(): boolean { return this.songSlots.some(slot => !!slot.youtubeRequest); }
+
+    private stopSlotYouTubeSearches(): void {
+        for (const slot of this.songSlots) slot.youtubeRequest?.abort();
+    }
+
+    private stopSlotSearch(): void {
+        clearTimeout(this.slotTimer);
+        this.slotRequest?.abort();
+        this.slotSearchLoading = false;
+        this.slotTracks = [];
+        this.slotSearchMessage = '';
+    }
+
+    searchSongSlot(index: number, query: string): void {
+        const slot = this.songSlots[index];
+        slot.youtubeRequest?.abort();
+        slot.youtubeRequest = undefined;
+        slot.youtubeVideos = undefined;
+        slot.youtubeMessage = '';
+        slot.query = query;
+        slot.song = null;
+        this.stopSlotSearch();
+        this.activeSongSlot = index;
+        if (query.trim().length >= 2) this.slotTimer = setTimeout(() => void this.loadSlotTracks(query.trim()), 400);
+    }
+
+    private async loadSlotTracks(query: string): Promise<void> {
+        const request = this.slotRequest = new AbortController();
+        this.slotSearchLoading = true;
+        this.changeDetector.markForCheck();
+        try {
+            const { tracks } = await this.bracketsApi.searchSpotify(this.editingId, query, request.signal);
+            if (request.signal.aborted) return;
+            this.slotTracks = tracks;
+            if (!tracks.length) this.slotSearchMessage = 'No matching tracks found.';
+        } catch (error) {
+            if (!request.signal.aborted) this.slotSearchMessage = this.message(error);
+        } finally {
+            if (!request.signal.aborted) {
+                this.slotSearchLoading = false;
+                this.changeDetector.markForCheck();
+            }
+        }
+    }
+
+    selectSlotTrack(index: number, track: SpotifyTrack): void {
+        const title = track.title.trim();
+        if (!title || title.length > 200) {
+            this.slotSearchMessage = 'This title exceeds the 200-character song limit. Enter it manually to shorten it.';
+            return;
+        }
+        const key = title.toLowerCase();
+        if (this.songs.some(song => song.title.trim().toLowerCase() === key) ||
+            this.songSlots.some((slot, position) => position !== index && slot.song?.title.toLowerCase() === key)) {
+            this.slotSearchMessage = 'This song is already in the bracket.';
+            return;
+        }
+        this.songSlots[index] = {
+            query: title,
+            song: { ...this.emptySong(), title, artist: track.artist.slice(0, 160), album: track.album.slice(0, 200),
+                year: track.year, albumCoverUrl: track.albumCoverUrl ?? '', spotifyUrl: track.spotifyUrl ?? '' }
+        };
+        this.stopSlotSearch();
+        this.activeSongSlot = null;
+        void this.lookupSlotYouTube(this.songSlots[index]);
+    }
+
+    async lookupSlotYouTube(slot: SongSlot): Promise<void> {
+        const song = slot.song;
+        const artist = song?.artist?.trim();
+        if (!song || !artist || slot.youtubeRequest) return;
+        const request = slot.youtubeRequest = new AbortController();
+        slot.youtubeVideos = [];
+        slot.youtubeMessage = 'Looking up a YouTube video…';
+        try {
+            const { videos, suggestedUrl } = await this.bracketsApi.searchYouTube(this.editingId, song.title, artist, request.signal);
+            if (request.signal.aborted) return;
+            slot.youtubeVideos = videos;
+            if (!song.youtubeUrl && suggestedUrl) song.youtubeUrl = suggestedUrl;
+            slot.youtubeMessage = videos.length ? '' : 'No YouTube matches found.';
+        } catch (error) {
+            if (!request.signal.aborted) slot.youtubeMessage = this.message(error);
+        } finally {
+            if (!request.signal.aborted) {
+                slot.youtubeRequest = undefined;
+                this.changeDetector.markForCheck();
+            }
+        }
+    }
+
+    private prepareSongSlots(): void {
+        this.stopSlotYouTubeSearches();
+        this.stopSlotSearch();
+        this.activeSongSlot = null;
+        this.songSlots = Array.from({ length: Math.max(0, this.songCount - this.songs.length) }, () => ({ query: '', song: null }));
+    }
+
+    private async saveSongSlots(resetHistory = false): Promise<void> {
+        if (this.songSaving || this.modalSaving || this.slotYouTubeLoading) return;
+        this.songSaving = true;
+        this.modalErrors['songs'] = '';
+        try {
+            const additions = this.songSlots.flatMap(slot => slot.song ? [slot.song] : []);
+            await this.persistSongs([...this.songs, ...additions], resetHistory);
+            this.prepareSongSlots();
+            this.songsManagerDialog?.nativeElement.close();
+        } catch (error) {
+            if (this.offerHistoryReset(error, 'modal')) this.modalRetry = () => this.saveSongSlots(true);
+            else this.modalErrors['songs'] = this.message(error);
+        } finally {
+            this.songSaving = false;
+            this.changeDetector.markForCheck();
+        }
+    }
     private songSettingsSnapshot: {
         songCount: number;
         useSeeds: boolean;
@@ -270,6 +403,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
     openSongsManager(): void {
         this.songSettingsSnapshot = { songCount: this.songCount, useSeeds: this.useSeeds, seedingSize: this.seedingSize, seeds: new Map(this.songs.filter(song => song.bracketSongId != null).map(song => [song.bracketSongId!, song.assignedSeed ?? null])) };
         this.modalErrors['songs'] = '';
+        this.prepareSongSlots();
         this.songsManagerDialog?.nativeElement.showModal();
     }
     closeSongsManager(): void {
@@ -283,6 +417,8 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             this.songs = this.songs.map(song => song.bracketSongId != null && saved.seeds.has(song.bracketSongId) ? { ...song, assignedSeed: saved.seeds.get(song.bracketSongId)! } : song);
             this.updateSessionPreview();
         }
+        this.stopSlotYouTubeSearches();
+        this.stopSlotSearch();
         this.songsManagerDialog?.nativeElement.close();
     }
     @ViewChild('songOrderDialog')
@@ -349,6 +485,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         this.editingSongIndex = null;
         this.songError = '';
     }
+    @ViewChild('spotifySongSearch') private spotifySongSearch?: ElementRef<HTMLInputElement>;
     spotifyQuery = '';
     spotifyTracks: SpotifyTrack[] = [];
     spotifySearching = false;
@@ -475,7 +612,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         if (!/^[0-9]+$/.test(event.clipboardData?.getData('text') ?? ''))
             event.preventDefault();
     }
-    async addSong(resetHistory = false): Promise<void> {
+    async addSong(resetHistory = false, keepSearching = false): Promise<void> {
         if (this.songSaving)
             return;
         this.songError = '';
@@ -506,7 +643,14 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         this.songSaving = true;
         try {
             await this.persistSongs(songs, resetHistory, this.editingSongIndex !== null);
-            this.songDialog?.nativeElement.close();
+            if (keepSearching && this.songs.length < this.songCount) {
+                this.updateSpotifyQuery('');
+                this.resetYouTubeLookup();
+                this.songDraft = { ...this.emptySong(), artist: this.artist };
+                this.spotifySongSearch?.nativeElement.focus();
+            } else {
+                this.songDialog?.nativeElement.close();
+            }
         }
         catch (error) {
             if (!this.offerHistoryReset(error, 'song'))
@@ -552,6 +696,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         if (resetHistory)
             this.startAt = '';
         this.syncSongs();
+        if (this.songsManagerDialog?.nativeElement.open) this.prepareSongSlots();
         this.showSessionToast('Songs Saved', 'success');
         this.success = result.needsSetup
             ? 'Songs saved. Voting is paused until the field is complete and the bracket schedule is configured.'
@@ -948,6 +1093,19 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         }
     }
     saveSongSettings(): Promise<void> {
+        if (this.songSlots.some(slot => slot.query.trim() && !slot.song)) {
+            this.modalErrors['songs'] = 'Choose a Spotify result for each search you entered, or clear the search.';
+            return Promise.resolve();
+        }
+        if (this.stagedSlotCount) {
+            const seeds = this.songSettingsSnapshot?.seeds;
+            if (seeds && this.songs.some(song => song.bracketSongId != null && seeds.has(song.bracketSongId) &&
+                (song.assignedSeed ?? null) !== seeds.get(song.bracketSongId))) {
+                this.modalErrors['songs'] = 'Save seed changes separately from new tracks. Restore the seed values or remove the new selections.';
+                return Promise.resolve();
+            }
+            return this.saveSongSlots();
+        }
         return this.saveModalSettings('songs', 'Song Settings', { songCount: this.songCount, seedingSize: this.useSeeds ? this.seedingSize : null, tiebreakerOption: this.tiebreakerOption, songs: this.songs }, this.songsManagerDialog?.nativeElement);
     }
     sessionPlaylists: SessionPlaylist[] = [];
@@ -1187,6 +1345,8 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             this.sessionToastTimer = setTimeout(() => { this.sessionToastMessage = ''; this.changeDetector.markForCheck(); }, 5000);
     }
     ngOnDestroy(): void {
+        this.stopSlotYouTubeSearches();
+        this.stopSlotSearch();
         this.cancelLogoSearch();
         this.youtubeLookupController?.abort();
         clearTimeout(this.spotifySearchTimer);
@@ -1251,7 +1411,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
     savingDraft = false;
     get canSaveDraft(): boolean { return this.editingStatus == null || this.editingStatus === 'draft'; }
     async saveAsDraft(): Promise<void> {
-        if (this.saving || this.sessionsSaving || !this.canSaveDraft)
+        if (this.saving || this.sessionsSaving || this.songSaving || !this.canSaveDraft)
             return;
         this.error = '';
         this.success = '';
@@ -1303,7 +1463,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         return { seedingSize: this.useSeeds ? this.seedingSize : null, logoUrl: this.logoUrl.trim() || null, logoAttribution: this.logoAttribution, finaleAt: this.finaleDate || null, finaleStartRound: this.finaleStartRound, resetHistory, automaticEmailsDisabled: this.automaticEmailsDisabled, votingReminderHours: this.votingReminderHoursToSave, anonymous: this.anonymous, randomizationMode: this.randomizationMode, title: this.title, artist: this.artist, songCount: this.songCount, songList: this.songList, songs: this.songs, sessionPlaylists: this.sessionPlaylistsPayload(), participantIds: this.participantIds, participantRoles: this.participantRoles, startAt: this.startAt ? new Date(this.startAt).toISOString() : '', songsPerSession: this.songsPerSession, tiebreakerOption: this.tiebreakerOption, sessionDurationMinutes: this.noSessionTimer ? null : sessionDurationMinutes, sessionSchedule: schedule ? undefined : this.changedSessionSchedule(), sessionScheduleRevision: this.savedSessions.length ? this.sessionsRevision : undefined, ...schedule };
     }
     async save(resetHistory = false, confirmed = false, schedule?: RestartSchedule): Promise<void> {
-        if (this.saving || this.sessionsSaving)
+        if (this.saving || this.sessionsSaving || this.songSaving)
             return;
         this.error = '';
         this.success = '';

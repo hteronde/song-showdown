@@ -76,7 +76,20 @@
           </select>
         </div>
       </div>
-      <div class="participant-summary"><span>{{ enteredSongCount }} / {{ songCount }} songs</span><button class="cancel" type="button" aria-haspopup="dialog" aria-controls="songs-manager-dialog" (click)="openSongsManager()">Manage Songs</button></div>
+      <div class="participant-summary">
+        <span aria-live="polite">{{ enteredSongCount }} / {{ songCount }} songs</span>
+        <button class="add-song" type="button" aria-haspopup="dialog" aria-controls="songs-manager-dialog" (click)="openSongsManager()">Manage Songs</button>
+        <button class="cancel" type="button" (click)="openSongModal()" [disabled]="songSaving || songs.length >= songCount">Add one song</button>
+      </div>
+      <ol class="song-step-list added-songs" *ngIf="songs.length">
+        <li *ngFor="let song of songs; let i = index">
+          <div>{{ i + 1 }}. {{ song.title }}<small *ngIf="song.artist || song.album">{{ song.artist }}{{ song.artist && song.album ? ' · ' : '' }}{{ song.album }}</small></div>
+          <div class="song-row-actions">
+            <button class="cancel" type="button" (click)="openSongModal(i)" [disabled]="songSaving" [attr.aria-label]="'Edit ' + song.title">Edit</button>
+            <button class="cancel" type="button" (click)="removeSong(i)" [disabled]="songSaving" [attr.aria-label]="'Remove ' + song.title">Remove</button>
+          </div>
+        </li>
+      </ol>
       <p class="field-error" *ngIf="fieldErrors.songList" role="alert">{{ fieldErrors.songList }}</p>
     </section>
     <section class="bracket-form-section" aria-labelledby="matchup-rules-heading" [hidden]="pageMode === 'add' && wizardStep !== 2">
@@ -98,10 +111,14 @@
           <span class="hint" *ngIf="useSeeds && (tiebreakerOption === 'seed' || tiebreakerOption === 'seed_low')">{{ tiebreakerOption === 'seed' ? 'Higher-ranked seed wins (#1 beats #2).' : 'Lower-ranked seed wins (#2 beats #1).' }} Equal seeds use a random draw.</span>
         </div>
         <div class="field wide anonymous-field">
-          <div class="seed-heading"><label for="use-seeds"><input id="use-seeds" name="useSeeds" type="checkbox" [(ngModel)]="useSeeds" (ngModelChange)="toggleUseSeeds($event)">Use Seeds</label><button class="seed-help-link" type="button" aria-haspopup="dialog" aria-controls="seed-help-dialog" (click)="openSeedHelp()">What is this?</button></div>
+          <div class="seed-heading">
+            <label for="use-seeds"><input id="use-seeds" name="useSeeds" type="checkbox" [(ngModel)]="useSeeds" (ngModelChange)="toggleUseSeeds($event)">Use Seeds</label>
+            <button class="seed-help-link" *ngIf="useSeeds" type="button" aria-haspopup="dialog" aria-controls="seeding-dialog" [disabled]="!songs.length" (click)="openSeeding()">Manage Seeds</button>
+            <button class="seed-help-link" type="button" aria-haspopup="dialog" aria-controls="seed-help-dialog" (click)="openSeedHelp()">What is this?</button>
+          </div>
           <span class="hint">Use seeds to control how songs are placed in the opening round.</span>
           <ng-container *ngIf="useSeeds"><label for="seeding-size">Seed range</label><select id="seeding-size" name="seedingSize" [(ngModel)]="seedingSize" (ngModelChange)="changeSeedRange()"><option *ngFor="let size of seedingSizeOptions" [ngValue]="size">{{ size }}</option></select>
-            <span class="hint">Assign {{ songCount / seedingSize }} {{ songCount / seedingSize === 1 ? 'song' : 'songs' }} to each seed, from 1 through {{ seedingSize }}. Assign seeds in Manage Songs. Randomization shuffles songs within equal seed groups.</span>
+            <span class="hint">Assign {{ songCount / seedingSize }} {{ songCount / seedingSize === 1 ? 'song' : 'songs' }} to each seed, from 1 through {{ seedingSize }}. Use Manage Seeds to assign songs after adding them. Randomization shuffles songs within equal seed groups.</span>
             <div class="seed-distribution"><span *ngFor="let rank of seedRanks" [class.seed-incomplete]="seedAssignmentCount(rank) !== songCount / seedingSize">#{{ rank }}: {{ seedAssignmentCount(rank) }} / {{ songCount / seedingSize }}</span></div>
           </ng-container>
         </div>
@@ -198,13 +215,13 @@
     <dialog #songsManagerDialog id="songs-manager-dialog" class="song-dialog" aria-labelledby="songs-manager-title" (cancel)="$event.preventDefault();closeSongsManager()">
       <ng-container *ngTemplateOutlet="sessionToastTemplate"></ng-container>
       <h3 id="songs-manager-title">Manage Songs</h3>
-      <p class="hint">Save Changes saves song seed assignments. Individual song changes save from their own dialog.</p>
+      <p class="hint">Search each empty slot and choose a Spotify result to fill in the song details. Save Changes adds your selections in slot order.</p>
     <section class="song-entry" aria-labelledby="bracket-songs-heading">
       <span class="stat-label">BRACKET SONGS</span>
-      <h3 id="bracket-songs-heading">Songs · {{ enteredSongCount }} / {{ songCount }}</h3>
-      <button class="cancel" type="button" aria-haspopup="dialog" aria-controls="seeding-dialog" (click)="openSeeding()" [disabled]="!useSeeds || !songs.length">Manage Seeding</button>
+      <h3 id="bracket-songs-heading">Songs · {{ enteredSongCount + stagedSlotCount }} / {{ songCount }}</h3>
+      <button class="cancel" type="button" aria-haspopup="dialog" aria-controls="seeding-dialog" (click)="openSeeding()" [disabled]="!useSeeds || !songs.length || !!stagedSlotCount">Manage Seeds</button>
       <p class="hint" *ngIf="!useSeeds">Select Use Seeds to manage song seeding.</p>
-      <button class="cancel" type="button" (click)="openSongOrder()" aria-haspopup="dialog" aria-controls="song-order-dialog" [disabled]="songs.length < 2">Reorder Songs</button>
+      <button class="cancel" type="button" (click)="openSongOrder()" aria-haspopup="dialog" aria-controls="song-order-dialog" [disabled]="songs.length < 2 || !!stagedSlotCount">Reorder Songs</button>
       <p class="hint">Song changes save immediately from their modal, independently of the bracket settings.</p>
       <p class="field-error" role="alert" *ngIf="fieldErrors.songList">{{ fieldErrors.songList }}</p>
       <p class="hint" *ngIf="!songs.length">Add songs to build your bracket. Songs use the bracket theme above.</p>
@@ -215,15 +232,55 @@
           <span class="pair-versus" *ngIf="!useSeeds && !randomizeSongs && i % 2 === 1">VS.</span>
           <div>{{ i + 1 }}. {{ song.title }}<small>{{ song.category }}<span *ngIf="song.album"> · {{ song.album }}</span><span *ngIf="song.year"> · {{ song.year }}</span></small></div>
           <div class="song-row-actions">
-            <label class="seed-assignment" *ngIf="useSeeds">Seed<select [name]="'assigned-seed-' + i" [(ngModel)]="song.assignedSeed" [attr.aria-label]="'Seed for ' + song.title"><option [ngValue]="null">Choose seed</option><option *ngFor="let rank of seedRanks" [ngValue]="rank">{{ rank }}</option></select></label>
-            <button type="button" class="cancel" (click)="openSongModal(i)" [attr.aria-label]="'Edit ' + song.title">Edit</button>
-            <button type="button" class="cancel" (click)="removeSong(i)" [attr.aria-label]="'Remove ' + song.title">Remove</button>
+            <label class="seed-assignment" *ngIf="useSeeds">Seed<select [name]="'assigned-seed-' + i" [(ngModel)]="song.assignedSeed" [disabled]="songSaving || !!modalSaving" [attr.aria-label]="'Seed for ' + song.title"><option [ngValue]="null">Choose seed</option><option *ngFor="let rank of seedRanks" [ngValue]="rank">{{ rank }}</option></select></label>
+            <button type="button" class="cancel" (click)="openSongModal(i)" [disabled]="!!stagedSlotCount" [attr.aria-label]="'Edit ' + song.title">Edit</button>
+            <button type="button" class="cancel" (click)="removeSong(i)" [disabled]="!!stagedSlotCount" [attr.aria-label]="'Remove ' + song.title">Remove</button>
           </div>
         </li>
       </ol>
-      <button class="add-song" type="button" (click)="openSongModal()">ADD SONG</button>
+      <ol class="song-slots" [attr.start]="songs.length + 1" *ngIf="songSlots.length">
+        <li *ngFor="let slot of songSlots; let i = index" class="field">
+          <label [for]="'song-slot-' + i">Song {{ songs.length + i + 1 }}</label>
+          <input [id]="'song-slot-' + i" type="search" maxlength="200" placeholder="Search Spotify"
+            [ngModel]="slot.query" (ngModelChange)="searchSongSlot(i, $event)" (focus)="slot.query && !slot.song && activeSongSlot !== i && searchSongSlot(i, slot.query)" [disabled]="songSaving || !!modalSaving">
+          <ng-container *ngIf="slot.song as chosen">
+            <p class="hint">{{ chosen.artist }} · {{ chosen.album }}{{ chosen.year ? ' · ' + chosen.year : '' }}</p>
+            <label [for]="'slot-youtube-' + i">YouTube URL for Song {{ songs.length + i + 1 }}</label>
+            <div class="logo-search-controls">
+              <input [id]="'slot-youtube-' + i" type="url" maxlength="2048" [(ngModel)]="chosen.youtubeUrl"
+                placeholder="https://youtube.com/watch?v=…" [disabled]="songSaving || !!slot.youtubeRequest">
+              <button class="cancel" type="button" (click)="lookupSlotYouTube(slot)" [disabled]="songSaving || !!slot.youtubeRequest">Search YouTube</button>
+            </div>
+            <p *ngIf="slot.youtubeMessage" class="hint" role="status">{{ slot.youtubeMessage }}</p>
+            <details *ngIf="slot.youtubeVideos?.length">
+              <summary>Choose a YouTube video</summary>
+              <ul class="song-search-results">
+                <li *ngFor="let video of slot.youtubeVideos">
+                  <button class="cancel song-search-result" type="button" (click)="chosen.youtubeUrl = video.url" [disabled]="songSaving" [attr.aria-pressed]="chosen.youtubeUrl === video.url">
+                    <span><strong>{{ video.title }}</strong><small>{{ video.channel }}</small></span>
+                  </button>
+                  <a [href]="video.url" target="_blank" rel="noopener noreferrer">Preview ↗</a>
+                </li>
+              </ul>
+            </details>
+          </ng-container>
+          <ng-container *ngIf="activeSongSlot === i">
+            <p *ngIf="slotSearchLoading" class="hint" role="status">Searching Spotify…</p>
+            <p *ngIf="slotSearchMessage" class="hint" role="status">{{ slotSearchMessage }}</p>
+            <ul *ngIf="slotTracks.length" class="song-search-results" aria-label="Spotify results">
+              <li *ngFor="let track of slotTracks">
+                <button class="cancel song-search-result" type="button" (click)="selectSlotTrack(i, track)" [disabled]="songSaving">
+                  <img *ngIf="track.albumCoverUrl" [src]="track.albumCoverUrl" alt="" referrerpolicy="no-referrer">
+                  <span><strong>{{ track.title }}</strong><small>{{ track.artist }} · {{ track.album }}{{ track.year ? ' · ' + track.year : '' }}</small></span>
+                </button>
+              </li>
+            </ul>
+          </ng-container>
+        </li>
+      </ol>
+      <button class="cancel" type="button" (click)="openSongModal()" [disabled]="!!stagedSlotCount || songs.length >= songCount">Enter a song manually</button>
     </section>
-      <p class="field-error" *ngIf="modalErrors['songs']" role="alert">{{ modalErrors['songs'] }}</p><div class="song-modal-actions"><button class="add-song" type="button" (click)="saveSongSettings()" [disabled]="songSaving || !!modalSaving">{{ modalSaving === 'songs' ? 'SAVING…' : 'Save Changes' }}</button><button class="cancel" type="button" (click)="closeSongsManager()" [disabled]="songSaving || !!modalSaving">Close</button></div>
+      <p class="field-error" *ngIf="modalErrors['songs']" role="alert">{{ modalErrors['songs'] }}</p><div class="song-modal-actions"><button class="add-song" type="button" (click)="saveSongSettings()" [disabled]="songSaving || !!modalSaving || slotYouTubeLoading">{{ modalSaving === 'songs' ? 'SAVING…' : 'Save Changes' }}</button><button class="cancel" type="button" (click)="closeSongsManager()" [disabled]="songSaving || !!modalSaving">Close</button></div>
     </dialog>
     <dialog #songOrderDialog id="song-order-dialog" class="song-dialog" aria-labelledby="song-order-title" (cancel)="songOrderSaving && $event.preventDefault()">
       <h3 id="song-order-title">Reorder Songs</h3>
@@ -243,7 +300,7 @@
       <div class="song-modal-actions"><button class="add-song" type="button" (click)="saveSongOrder()" [disabled]="songOrderSaving">{{ songOrderSaving ? 'SAVING…' : 'Save Changes' }}</button><button class="cancel" type="button" (click)="closeSongOrder()" [disabled]="songOrderSaving">Cancel</button></div>
     </dialog>
     <dialog #seedingDialog id="seeding-dialog" class="song-dialog" aria-labelledby="seeding-title" (cancel)="!!modalSaving && $event.preventDefault()">
-      <h3 id="seeding-title">Manage Seeding</h3>
+      <h3 id="seeding-title">Manage Seeds</h3>
       <p class="hint">Select songs across any groups, choose a seed, and click Assign selected. Each seed needs {{ songCount / seedingSize }} songs. Save Changes saves assignments immediately.</p>
       <div class="seeding-toolbar">
         <label>Search songs<input name="seedingSearch" type="search" [(ngModel)]="seedingSearch" placeholder="Song, album, or category"></label>
@@ -328,9 +385,10 @@
       <span class="stat-label">{{ editingSongIndex === null ? 'NEW SONG' : 'EDIT SONG' }}</span>
       <h3 id="song-dialog-title">{{ editingSongIndex === null ? 'Add a song' : 'Edit song' }}</h3>
       <p class="hint" *ngIf="editingSongIndex !== null">Update song details here. Saving keeps the bracket order, seeds, matchups, and votes unchanged.</p>
-      <form ngNativeValidate (ngSubmit)="addSong()">
+      <form #songForm ngNativeValidate (ngSubmit)="addSong()">
         <div class="song-fields song-detail-fields">
-          <label class="song-full-row">Search Title or Artist<input name="spotifyQuery" type="search" [ngModel]="spotifyQuery" (ngModelChange)="updateSpotifyQuery($event)" (keydown.enter)="$event.preventDefault(); searchSpotify()" maxlength="200" placeholder="Song title or artist" autofocus></label>
+          <label class="song-full-row">Search Spotify by title or artist<input #spotifySongSearch name="spotifyQuery" type="search" [ngModel]="spotifyQuery" (ngModelChange)="updateSpotifyQuery($event)" (keydown.enter)="$event.preventDefault(); searchSpotify()" maxlength="200" placeholder="Song title or artist" autofocus></label>
+          <p class="hint song-full-row" *ngIf="editingSongIndex === null">Choose a result to fill in the artist, album, release year, and cover.</p>
           <p class="hint song-full-row" *ngIf="spotifySearching" role="status">Searching Spotify…</p>
           <p class="field-error song-full-row" *ngIf="spotifySearchError" role="alert">{{ spotifySearchError }}</p>
           <p class="hint song-full-row" *ngIf="spotifyNoResults" role="status">No matching tracks found.</p>
@@ -368,7 +426,9 @@
         </div>
         <p class="field-error" role="alert" *ngIf="songError">{{ songError }}</p>
         <div class="song-modal-actions">
-          <button class="add-song" type="submit" [disabled]="songSaving">{{ songSaving ? 'SAVING…' : 'SAVE CHANGES' }}</button>
+          <button class="add-song" type="submit" [disabled]="songSaving">{{ songSaving ? 'Saving…' : editingSongIndex === null ? 'Add song' : 'Save changes' }}</button>
+          <button class="cancel" type="button" *ngIf="editingSongIndex === null && canSaveDraft && songs.length + 1 < songCount"
+            (click)="songForm.reportValidity() && addSong(false, true)" [disabled]="songSaving">Add and search next</button>
           <button class="cancel" type="button" (click)="closeSongModal()" [disabled]="songSaving">Cancel</button>
         </div>
       </form>
