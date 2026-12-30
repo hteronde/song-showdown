@@ -131,9 +131,13 @@
 <app-admin-ballot-editor *ngIf="isAdmin" (saved)="ballotsSaved($event)"></app-admin-ballot-editor>
 
 <dialog #matchupDetailsDialog class="matchup-details-dialog" aria-labelledby="matchup-details-title">
+    <div class="matchup-dialog-toolbar">
+      <button type="button" appMatchupDialogDrag aria-label="Move dialog"><span class="matchup-dialog-drag-label" aria-hidden="true">Drag to move</span></button>
+      <button type="button" class="matchup-dialog-close" aria-label="Close dialog" (click)="closeMatchupDetails()">×</button>
+    </div>
   <ng-container *ngIf="detailsMatch as match">
     <span class="week-label">ROUND {{ match.roundNumber }} · {{ matchupWeekLabel(match.roundNumber, detailsWeek?.weekNumber) }} · MATCHUP {{ match.matchupNumber }}</span>
-    <h2 id="matchup-details-title" appMatchupDialogDrag>{{ canVoteInMatchup(match) ? 'Submit your vote' : 'Matchup details' }}<span class="matchup-dialog-drag-label" aria-hidden="true">Drag to move</span></h2>
+    <h2 id="matchup-details-title">{{ canVoteInMatchup(match) ? 'Submit your vote' : 'Matchup details' }}</h2>
     <p class="details-note" *ngIf="match.selectedEntryId != null">Your vote: {{ songName(match, match.selectedEntryId) }}<app-vote-comment-tooltip *ngIf="detailsResultsVisible && !data?.canViewBallots && match.comment as comment" [comment]="comment" label="View your vote comment"></app-vote-comment-tooltip></p>
     <div class="details-tally" *ngIf="detailsResultsVisible">{{ resultTally(match) }} <span class="random-tie-badge" *ngIf="match.tieExplanation">TIE</span></div>
     <p class="matchup-tiebreaker" *ngIf="match.tieOverrideExplanation">{{ match.tieOverrideExplanation }}</p>

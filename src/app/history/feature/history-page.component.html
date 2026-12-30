@@ -109,10 +109,14 @@
 <app-admin-ballot-editor *ngIf="isAdmin" (saved)="historyBallotsSaved()"></app-admin-ballot-editor>
 
 <dialog #historyVotesDialog class="history-votes-dialog" aria-labelledby="history-votes-title">
+    <div class="matchup-dialog-toolbar">
+      <button type="button" appMatchupDialogDrag aria-label="Move dialog"><span class="matchup-dialog-drag-label" aria-hidden="true">Drag to move</span></button>
+      <button type="button" class="matchup-dialog-close" aria-label="Close dialog" (click)="closeHistoryVotes()">×</button>
+    </div>
   <ng-container *ngIf="voteHistoryMatch as match">
     <span class="history-votes-label">{{ matchupWeekLabel(match) }} · MATCHUP {{ match.matchupNumber }}</span>
     <p class="no-vote-history" *ngIf="match.selectedEntryId != null">Your vote: {{ match.selectedEntryId === match.leftEntryId ? match.left : match.right }}<app-vote-comment-tooltip *ngIf="!canViewBallots && match.comment as comment" [comment]="comment" label="View your vote comment"></app-vote-comment-tooltip></p>
-    <h2 id="history-votes-title" appMatchupDialogDrag>Matchup details<span class="matchup-dialog-drag-label" aria-hidden="true">Drag to move</span></h2>
+    <h2 id="history-votes-title">Matchup details</h2>
     <p class="no-vote-history" *ngIf="match.winnerEntryId == null">Winner pending.</p>
     <div class="history-vote-tally" *ngIf="(match.voteCountA || 0) + (match.voteCountB || 0) > 0 || match.ballots.length || match.reportedVoteCountA != null">{{ matchTally(match) }} <span class="random-tie-badge" *ngIf="match.tieExplanation">TIE</span></div>
     <p class="random-tie-note" *ngIf="match.tieOverrideExplanation">{{ match.tieOverrideExplanation }}</p>

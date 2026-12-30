@@ -86,8 +86,13 @@ export class MatchupDialogDragDirective implements OnDestroy {
   private moveTo(x: number, y: number): void {
     if (!this.dialog?.open) return;
     const bounds = this.dialog.getBoundingClientRect();
-    this.x += Math.max(-bounds.left, Math.min(x - this.x, window.innerWidth - bounds.right));
-    this.y += Math.max(-bounds.top, Math.min(y - this.y, window.innerHeight - bounds.bottom));
+    const {clientWidth, clientHeight} = this.dialog.ownerDocument.documentElement;
+    const viewportWidth = clientWidth || window.innerWidth;
+    const viewportHeight = clientHeight || window.innerHeight;
+    const horizontalInset = Math.min(8, Math.max(0, (viewportWidth - bounds.width) / 2));
+    const verticalInset = Math.min(8, Math.max(0, (viewportHeight - bounds.height) / 2));
+    this.x += Math.max(horizontalInset - bounds.left, Math.min(x - this.x, viewportWidth - horizontalInset - bounds.right));
+    this.y += Math.max(verticalInset - bounds.top, Math.min(y - this.y, viewportHeight - verticalInset - bounds.bottom));
     this.dialog.style.translate = `${this.x}px ${this.y}px`;
   }
 }

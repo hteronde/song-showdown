@@ -21,20 +21,44 @@ h1 {
   }
 }
 
-.matchup-dialog-drag-handle {
+.matchup-dialog-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: -8px -8px 8px 0;
+}
+
+.matchup-dialog-toolbar > .matchup-dialog-drag-handle {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   cursor: grab;
   touch-action: none;
   user-select: none;
 }
 
-.matchup-dialog-drag-handle:active {
+.matchup-dialog-toolbar > .matchup-dialog-drag-handle:active {
   cursor: grabbing;
 }
+
+.matchup-dialog-toolbar > .matchup-dialog-close {
+  flex: 0 0 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid #d9d6cb;
+  border-radius: 4px;
+  background: #fff;
+  color: #30312b;
+  cursor: pointer;
+  font: 22px/1 sans-serif;
+}
+
+.matchup-dialog-close:enabled:hover { background: #f1eee6; }
 
 .matchup-dialog-drag-label {
   display: inline-flex;
@@ -46,7 +70,8 @@ h1 {
   background: #f1eee6;
   color: #4e463e;
   font: 600 12px 'DM Sans', sans-serif;
-  white-space: nowrap;
+  min-width: 0;
+  white-space: normal;
 }
 
 .matchup-dialog-drag-handle:hover .matchup-dialog-drag-label,
