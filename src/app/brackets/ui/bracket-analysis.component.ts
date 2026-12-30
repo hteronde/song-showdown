@@ -1,3 +1,4 @@
+import { compareVotes } from './vote-comparisons';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, ElementRef, HostListener, Input, OnChanges, OnDestroy, ViewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -51,6 +52,7 @@ export function appendWinnerRound(rounds: AnalysisRound[], winnerEntryId: number
 }
 
 export interface AnalysisVote {
+    matchupId: number;
     roundNumber: number;
     roundName: string;
     userId: number;
@@ -60,6 +62,7 @@ export interface AnalysisVote {
 }
 
 export function analysisVotes(
+    matchupId: number,
     roundNumber: number,
     roundName: string,
     winnerEntryId: number | null,
@@ -72,7 +75,7 @@ export function analysisVotes(
         const song = songs.find(entry => entry?.entryId === ballot.selectedEntryId);
         if (!song) return [];
         const opponent = songs.find(entry => entry?.entryId != null && entry.entryId !== ballot.selectedEntryId);
-        return [{roundNumber, roundName, userId: ballot.userId, displayName: ballot.displayName, song, opponent: opponent ?? null}];
+        return [{matchupId, roundNumber, roundName, userId: ballot.userId, displayName: ballot.displayName, song, opponent: opponent ?? null}];
     });
 }
 
@@ -142,8 +145,50 @@ function chartRows(rounds: readonly AnalysisRound[], field: 'album' | 'category'
                 <label for="analysis-participant">Participant</label>
                 <select id="analysis-participant" #participant (change)="selectParticipant(participant.value ? +participant.value : null)">
                     <option value="" [selected]="selectedUserId === null">Select a participant</option>
-                    <option *ngFor="let person of participants" [value]="person.userId" [selected]="person.userId === selectedUserId">{{ person.displayName }}</option>
+                    <option *ngFor="let person of participants" [value]="person.userId" [selected]="person.userId === selectedUserId">{{ person.displayName }}{{ person.userId === viewerId ? " (you)" : "" }}</option>
                 </select>
+                @if (selectedUserId !== null) {
+                    <section class="comparison" aria-label="Voting comparisons">
+                        @if (comparison.rows.length) {
+                            <p>Ranked by number of picks. Only decided matchups where both people voted count.</p>
+                            <div class="leaders">
+                                @for (kind of comparisonKinds; track kind) {
+                                    <div [class.opposite]="kind === 'disagreed'">
+                                        <h3>{{ kind === 'agreed' ? 'Agreed most often' : 'Disagreed most often' }}</h3>
+                                        @for (peer of comparison[kind]; track peer) {
+                                            <div class="peer">
+                                                <strong>{{ peer.displayName }}</strong>
+                                                <span>{{ peer[kind] }} of {{ peer.shared }} ({{ peer[kind] / peer.shared | percent }})</span>
+                                            </div>
+                                        } @empty {
+                                            <span>{{ kind === 'agreed' ? 'No matching picks' : 'No disagreements' }}</span>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                            <details>
+                                <summary>Compare all participants</summary>
+                                <div class="chart-scroll">
+                                    <table aria-label="Shared matchup results">
+                                        <thead><tr><th scope="col">Participant</th><th scope="col">Agreed</th><th scope="col">Disagreed</th><th scope="col">Shared matchups</th></tr></thead>
+                                        <tbody>
+                                            @for (peer of comparison.rows; track peer) {
+                                                <tr>
+                                                    <th scope="row">{{ peer.displayName }}</th>
+                                                    <td>{{ peer.agreed }} ({{ peer.agreed / peer.shared | percent }})</td>
+                                                    <td>{{ peer.disagreed }} ({{ peer.disagreed / peer.shared | percent }})</td>
+                                                    <td>{{ peer.shared }}</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </details>
+                        } @else {
+                            <p>No shared matchups to compare.</p>
+                        }
+                    </section>
+                }
                 <div class="vote-legend" *ngIf="selectedUserId !== null" aria-label="Vote chart colors">
                     <span class="legend-for">Voted for</span><span class="legend-against">Voted against</span>
                 </div>
@@ -212,6 +257,14 @@ function chartRows(rounds: readonly AnalysisRound[], field: 'album' | 'category'
         .chart { margin: 22px 0; padding: 14px; border: 1px solid #dcd4c7; border-radius: 8px; background: #fffdf8; }
         h3 { margin: 0 0 10px; font-size: 16px; }
         .chart-scroll { overflow-x: auto; }
+        .comparison { margin: 18px 0 24px; font-size: 14px; font-variant-numeric: tabular-nums; }
+        .leaders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+        .leaders > div { padding: 16px; background: #edf6ec; border: 1px solid #a6d4ae; border-radius: 8px; }
+        .leaders .opposite { background: #fcf0ec; border-color: #e5a6a2; }
+        .peer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; overflow-wrap: anywhere; }
+        .peer + .peer { margin-top: 8px; }
+        summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
+        .comparison td { white-space: nowrap; }
         .vote-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: 12px; }
         .vote-legend span::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-inline-end: 5px; border-radius: 2px; }
         .legend-for::before, .bar-for .bar { background: #a6d4ae; }
@@ -259,6 +312,9 @@ export class BracketAnalysisComponent implements OnChanges, OnDestroy {
 
     @Input() data: readonly AnalysisRound[] = [];
     @Input() votes: readonly AnalysisVote[] = [];
+    @Input() viewerId: number | null = null;
+    readonly comparisonKinds = ['agreed', 'disagreed'] as const;
+    comparison = compareVotes([], null);
     @Input() showArtistCharts = false;
     participants: Array<{userId: number; displayName: string}> = [];
     selectedUserId: number | null = null;
@@ -384,6 +440,7 @@ export class BracketAnalysisComponent implements OnChanges, OnDestroy {
     selectParticipant(userId: number | null): void {
         if (this.selectedUserId !== userId) this.hideTooltip();
         this.selectedUserId = userId;
+        this.comparison = compareVotes(this.votes, userId);
         const rounds = new Map<number, {name: string; songs: AnalysisSong[]; againstSongs: AnalysisSong[]}>();
         for (const vote of this.votes) {
             const round = rounds.get(vote.roundNumber) ?? {name: vote.roundName, songs: [], againstSongs: []};
@@ -420,7 +477,7 @@ export class BracketAnalysisComponent implements OnChanges, OnDestroy {
         const byId = new Map(this.votes.map(({userId, displayName}) => [userId, {userId, displayName}]));
         this.participants = [...byId.values()].sort((a, b) => a.displayName.localeCompare(b.displayName) || a.userId - b.userId);
         const selected = this.selectedUserId != null && byId.has(this.selectedUserId)
-            ? this.selectedUserId : null;
+            ? this.selectedUserId : this.viewerId != null && byId.has(this.viewerId) ? this.viewerId : null;
         this.selectParticipant(selected);
     }
 }

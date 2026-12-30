@@ -43,6 +43,7 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
     }
     get bracketView(): BracketView { return this.route.snapshot.data['bracketView'] === 'analysis' ? 'analysis' : 'bracket'; }
     analysisRounds: AnalysisRound[] = [];
+    viewerId: number | null = null;
     participantAnalysisVotes: AnalysisVote[] = [];
     hasMultipleArtists = false;
     firstVisibleRound = 1;
@@ -179,6 +180,7 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
     private async loadPermissions(): Promise<void> {
         try {
             const user = await this.authApi.getCurrentUser(this.pageController.signal);
+            this.viewerId = user?.userId ?? null;
             this.isAdmin = user?.user_role === 'super';
         }
         catch {
@@ -241,7 +243,7 @@ export class HistoryPageComponent implements OnInit, OnDestroy {
                 this.analysisRounds = appendWinnerRound(analysisRounds, winnerEntryId);
                 this.participantAnalysisVotes = payload.canViewBallots
                     ? payload.rounds.flatMap(round => round.matchups.flatMap(match =>
-                        analysisVotes(round.roundNumber, bracketRoundLabel(round.name), match.winnerEntryId, [match.songA, match.songB], match.ballots)))
+                        analysisVotes(match.matchupId, round.roundNumber, bracketRoundLabel(round.name), match.winnerEntryId, [match.songA, match.songB], match.ballots)))
                     : [];
             }
             this.historyRounds = payload.rounds.map(round => ({
