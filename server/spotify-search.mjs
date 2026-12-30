@@ -50,25 +50,55 @@ function getToken() {
   return pendingToken;
 }
 
-export async function searchSpotifyTracks(query) {
-  const url = new URL(searchUrl);
-  url.search = new URLSearchParams({ q: query, type: 'track', market: 'US', limit: '10' });
+async function spotifyJson(url, signal = AbortSignal.timeout(5000)) {
   const token = await getToken();
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(5000)
+    signal
   });
   if (response.status === 401 && cachedToken?.value === token) cachedToken = undefined;
   checkResponse(response);
 
-  const { tracks } = await response.json();
+  return response.json();
+}
+
+export async function searchSpotifyTracks(query) {
+  const url = new URL(searchUrl);
+  url.search = new URLSearchParams({ q: query, type: 'track', market: 'US', limit: '10' });
+  const { tracks } = await spotifyJson(url);
   return tracks.items.filter(track => track?.id).map(track => ({
     spotifyTrackId: track.id,
     title: track.name,
     artist: track.artists.map(artist => artist.name).join(', '),
     album: track.album.name,
+    spotifyAlbumId: track.album.id,
     year: Number(track.album.release_date?.slice(0, 4)) || null,
     albumCoverUrl: track.album.images?.[0]?.url ?? null,
     spotifyUrl: track.external_urls?.spotify ?? null
   }));
+}
+
+export async function loadSpotifyAlbumTracks(albumId) {
+  if (!/^[a-zA-Z0-9]{22}$/.test(albumId)) throw new SpotifySearchError(400, 'Choose a valid Spotify album.');
+  const url = new URL(`https://api.spotify.com/v1/albums/${albumId}/tracks`);
+  const signal = AbortSignal.timeout(10000);
+  const tracks = [];
+  let offset = 0;
+  let more;
+  do {
+    url.search = new URLSearchParams({ market: 'US', limit: '50', offset: String(offset) });
+    const page = await spotifyJson(url, signal);
+    for (const track of page.items) {
+      if (!track?.id) continue;
+      tracks.push({
+        spotifyTrackId: track.id,
+        title: track.name,
+        artist: track.artists.map(artist => artist.name).join(', '),
+        spotifyUrl: track.external_urls?.spotify ?? null
+      });
+    }
+    offset += page.items.length;
+    more = !!page.next && page.items.length > 0;
+  } while (more);
+  return tracks;
 }

@@ -31,7 +31,11 @@
   gap: 12px;
 }
 
-.card,.form-card {
+.card,.cancel.manage-section-button {
+  color: #000;
+}
+
+.form-card {
   background: #fff;
   border: 1px solid #e5e9e5;
   border-radius: 10px;
@@ -1259,3 +1263,20 @@
 }
 
 .song-slots .hint { margin: 0; }
+
+.medley-editor {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #deddd3;
+  border-radius: 6px;
+}
+
+.medley-editor > .medley-editor { margin-top: 12px; }
+.song-dialog .medley-toggle input { width: auto; }
+
+.medley-editor > button { margin-top: 12px; }
+.medley-album-tracks { max-height: 15rem; overflow-y: auto; }
+.medley-album-tracks li { margin-bottom: 6px; }
+.medley-album-tracks li label { display: inline; }
+.song-dialog .medley-album-tracks input { width: auto; }
+.medley-album-tracks a { margin-inline-start: 8px; }

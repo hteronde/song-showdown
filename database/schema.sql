@@ -133,6 +133,7 @@ CREATE TABLE bracket_albums (
 CREATE TABLE bracket_songs (
   bracket_song_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   bracket_id BIGINT UNSIGNED NOT NULL,
+  medley_tracks JSON NULL,
   position SMALLINT UNSIGNED NOT NULL DEFAULT 0,
   region_number TINYINT UNSIGNED NOT NULL,
   song_id BIGINT UNSIGNED NOT NULL,

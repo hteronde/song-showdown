@@ -145,6 +145,17 @@
         <app-song-album-art [url]="match.bracketSongATitle === match.songA.title ? match.songA.albumCoverUrl : null" [title]="match.bracketSongATitle"></app-song-album-art>
         <h3>{{ match.bracketSongATitle }} <span *ngIf="match.winnerEntryId !== null && match.winnerEntryId === match.songA.entryId">✓</span></h3>
         <p *ngIf="matchupArtist(match, 'A') as artist">{{ artist }}</p>
+        <ol *ngIf="match.bracketSongATitle === match.songA.title && match.songA.medleyTracks?.length" aria-label="Medley tracks">
+          <li *ngFor="let track of match.songA.medleyTracks">{{ typeof track === 'string' ? track : track.title }}
+            <ng-container *ngIf="typeof track !== 'string'">
+              <span *ngIf="track.artist"> · {{ track.artist }}</span>
+              <div class="listen-links" *ngIf="track.spotifyUrl || track.youtubeUrl">
+                <a *ngIf="track.spotifyUrl" [href]="track.spotifyUrl" target="_blank" rel="noopener noreferrer">Spotify ↗</a>
+                <a *ngIf="track.youtubeUrl" [href]="track.youtubeUrl" target="_blank" rel="noopener noreferrer">YouTube ↗</a>
+              </div>
+            </ng-container>
+          </li>
+        </ol>
         <p *ngIf="match.bracketSongATitle === match.songA.title && (match.songA.album || match.songA.year)">{{ match.songA.album }}<span *ngIf="match.songA.year">{{ match.songA.album ? ' · ' : '' }}{{ match.songA.year }}</span></p>
         <div class="listen-links" *ngIf="match.bracketSongATitle === match.songA.title && (match.songA.youtubeUrl || match.songA.spotifyUrl)">
           <span>LISTEN</span><a *ngIf="match.songA.youtubeUrl" [href]="match.songA.youtubeUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Listen to ' + match.songA.title + ' on YouTube (opens in a new tab)'">YouTube ↗</a><a *ngIf="match.songA.spotifyUrl" [href]="match.songA.spotifyUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Listen to ' + match.songA.title + ' on Spotify (opens in a new tab)'">Spotify ↗</a>
@@ -157,6 +168,17 @@
         <app-song-album-art [url]="match.bracketSongBTitle === match.songB.title ? match.songB.albumCoverUrl : null" [title]="match.bracketSongBTitle"></app-song-album-art>
         <h3>{{ match.bracketSongBTitle }} <span *ngIf="match.winnerEntryId !== null && match.winnerEntryId === match.songB.entryId">✓</span></h3>
         <p *ngIf="matchupArtist(match, 'B') as artist">{{ artist }}</p>
+        <ol *ngIf="match.bracketSongBTitle === match.songB.title && match.songB.medleyTracks?.length" aria-label="Medley tracks">
+          <li *ngFor="let track of match.songB.medleyTracks">{{ typeof track === 'string' ? track : track.title }}
+            <ng-container *ngIf="typeof track !== 'string'">
+              <span *ngIf="track.artist"> · {{ track.artist }}</span>
+              <div class="listen-links" *ngIf="track.spotifyUrl || track.youtubeUrl">
+                <a *ngIf="track.spotifyUrl" [href]="track.spotifyUrl" target="_blank" rel="noopener noreferrer">Spotify ↗</a>
+                <a *ngIf="track.youtubeUrl" [href]="track.youtubeUrl" target="_blank" rel="noopener noreferrer">YouTube ↗</a>
+              </div>
+            </ng-container>
+          </li>
+        </ol>
         <p *ngIf="match.bracketSongBTitle === match.songB.title && (match.songB.album || match.songB.year)">{{ match.songB.album }}<span *ngIf="match.songB.year">{{ match.songB.album ? ' · ' : '' }}{{ match.songB.year }}</span></p>
         <div class="listen-links" *ngIf="match.bracketSongBTitle === match.songB.title && (match.songB.youtubeUrl || match.songB.spotifyUrl)">
           <span>LISTEN</span><a *ngIf="match.songB.youtubeUrl" [href]="match.songB.youtubeUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Listen to ' + match.songB.title + ' on YouTube (opens in a new tab)'">YouTube ↗</a><a *ngIf="match.songB.spotifyUrl" [href]="match.songB.spotifyUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Listen to ' + match.songB.title + ' on Spotify (opens in a new tab)'">Spotify ↗</a>

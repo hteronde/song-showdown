@@ -15,8 +15,8 @@ import { SessionSettings, previewSessionSchedule, sessionTimingKey, durationMinu
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { BracketsApiService, CommonsLogo, InvitationParticipant, SpotifyTrack, YouTubeVideo } from '../data-access/brackets-api.service';
-import { SessionPlaylist, BracketSession, BracketSessionsData, BracketInput, BracketLogoAttribution, BracketParticipant, BracketRecord, BracketSong, TiebreakerOption, RandomizationMode } from '../data-access/bracket.model';
+import { BracketsApiService, CommonsLogo, InvitationParticipant, SpotifyAlbumTrack, SpotifyTrack, YouTubeVideo } from '../data-access/brackets-api.service';
+import { SessionPlaylist, BracketSession, BracketSessionsData, BracketInput, BracketLogoAttribution, MedleyTrack, BracketParticipant, BracketRecord, BracketSong, TiebreakerOption, RandomizationMode } from '../data-access/bracket.model';
 type SongSlot = {
     query: string;
     song: BracketSong | null;
@@ -259,6 +259,129 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
     }
     private seedAssignmentError(): string { return seedAssignmentError(this.songs, this.useSeeds, this.songCount, this.seedingSize); }
     songs: BracketSong[] = [];
+    isMedley = false;
+    medleyTracks: MedleyTrack[] = [];
+    medleySearchIndex = -1;
+    medleySearchMessage = '';
+    medleySpotifyResults: SpotifyTrack[] = [];
+    medleyYouTubeResults: YouTubeVideo[] = [];
+    private medleyRequest?: AbortController;
+    medleyAlbumName = '';
+    medleyAlbumTracks: Array<{ track: SpotifyAlbumTrack; selected: boolean }> = [];
+    get hasSelectedMedleyAlbumTracks(): boolean { return this.medleyAlbumTracks.some(row => row.selected); }
+
+    private emptyMedleyTrack(): MedleyTrack { return {title:'',artist:'',spotifyUrl:'',youtubeUrl:''}; }
+
+    addMedleyTrack(): void {
+        if (this.medleyTracks.length < 32) this.medleyTracks.push(this.emptyMedleyTrack());
+    }
+
+    removeMedleyTrack(index: number): void {
+        if (this.medleyTracks.length <= 2) return;
+        this.clearMedleySearch();
+        this.medleyTracks.splice(index, 1);
+    }
+
+    moveMedleyTrack(index: number, direction: -1 | 1): void {
+        const target = index + direction;
+        if (target < 0 || target >= this.medleyTracks.length) return;
+        this.clearMedleySearch();
+        [this.medleyTracks[index], this.medleyTracks[target]] = [this.medleyTracks[target], this.medleyTracks[index]];
+    }
+
+    toggleMedley(enabled: boolean): void {
+        this.isMedley = enabled;
+        this.clearMedleySearch();
+        if (enabled && !this.medleyTracks.length) this.medleyTracks = [this.emptyMedleyTrack(), this.emptyMedleyTrack()];
+    }
+
+    clearMedleySearch(): void {
+        this.medleyRequest?.abort();
+        this.medleySearchIndex = -1;
+        this.medleySearchMessage = '';
+        this.medleySpotifyResults = [];
+        this.medleyYouTubeResults = [];
+        this.medleyAlbumName = '';
+        this.medleyAlbumTracks = [];
+    }
+
+    async searchMedleyTrack(index: number, provider: 'spotify' | 'youtube'): Promise<void> {
+        const track = this.medleyTracks[index];
+        const title = track.title.trim();
+        if (!title) return;
+        this.clearMedleySearch();
+        const artist = (track.artist || this.songDraft.artist || this.artist).trim();
+        const request = this.medleyRequest = new AbortController();
+        this.medleySearchIndex = index;
+        this.medleySearchMessage = 'Searching…';
+        try {
+            if (provider === 'spotify') {
+                const result = await this.bracketsApi.searchSpotify(this.editingId, [title, artist].filter(Boolean).join(' ').slice(0, 200), request.signal);
+                if (request.signal.aborted) return;
+                this.medleySpotifyResults = result.tracks;
+            } else {
+                const result = await this.bracketsApi.searchYouTube(this.editingId, title, artist, request.signal);
+                if (request.signal.aborted) return;
+                this.medleyYouTubeResults = result.videos;
+            }
+            this.medleySearchMessage = this.medleySpotifyResults.length || this.medleyYouTubeResults.length ? '' : 'No matches found.';
+        } catch (error) {
+            if (!request.signal.aborted) this.medleySearchMessage = this.message(error);
+        } finally {
+            if (!request.signal.aborted) this.changeDetector.markForCheck();
+        }
+    }
+
+    async browseMedleyAlbum(index: number, result: SpotifyTrack): Promise<void> {
+        if (!result.spotifyAlbumId) return;
+        this.clearMedleySearch();
+        const request = this.medleyRequest = new AbortController();
+        this.medleySearchIndex = index;
+        this.medleyAlbumName = result.album;
+        this.medleySearchMessage = 'Loading album tracks…';
+        try {
+            const { tracks } = await this.bracketsApi.getSpotifyAlbumTracks(this.editingId, result.spotifyAlbumId, request.signal);
+            if (request.signal.aborted) return;
+            this.medleyAlbumTracks = tracks.map(track => ({track,selected:track.spotifyTrackId === result.spotifyTrackId}));
+            this.medleySearchMessage = tracks.length ? '' : 'No album tracks found.';
+        } catch (error) {
+            if (!request.signal.aborted) this.medleySearchMessage = this.message(error);
+        } finally {
+            if (!request.signal.aborted) this.changeDetector.markForCheck();
+        }
+    }
+
+    addMedleyAlbumTracks(index: number): void {
+        const selected = this.medleyAlbumTracks.filter(row => row.selected).map(row => row.track);
+        if (!selected.length) return;
+        const original = this.medleyTracks[index];
+        let replaced = 1;
+        while (replaced < selected.length && index + replaced < this.medleyTracks.length) {
+            const next = this.medleyTracks[index + replaced];
+            if (next.title.trim() || next.artist.trim() || next.spotifyUrl.trim() || next.youtubeUrl.trim()) break;
+            replaced++;
+        }
+        if (this.medleyTracks.length - replaced + selected.length > 32) {
+            this.medleySearchMessage = 'Select fewer tracks. A medley can have up to 32 tracks.';
+            return;
+        }
+        const tracks = selected.map(track => ({
+            title: track.title,
+            artist: track.artist.slice(0, 160),
+            spotifyUrl: track.spotifyUrl ?? '',
+            youtubeUrl: original.title.trim().toLowerCase() === track.title.toLowerCase() ? original.youtubeUrl : ''
+        }));
+        this.medleyTracks.splice(index, replaced, ...tracks);
+        this.clearMedleySearch();
+    }
+
+    selectMedleySpotify(track: MedleyTrack, result: SpotifyTrack): void {
+        track.title = result.title;
+        track.artist = result.artist.slice(0, 160);
+        track.spotifyUrl = result.spotifyUrl ?? '';
+        this.clearMedleySearch();
+    }
+
     songDraft: BracketSong = this.emptySong();
     songError = '';
     songSaving = false;
@@ -471,6 +594,10 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
         this.resetYouTubeLookup();
         this.editingSongIndex = index;
         this.songDraft = index === null ? { ...this.emptySong(), artist: this.artist } : { ...this.songs[index] };
+        this.clearMedleySearch();
+        this.medleyTracks = (this.songDraft.medleyTracks ?? []).map(track =>
+            typeof track === 'string' ? {title:track,artist:'',spotifyUrl:'',youtubeUrl:''} : {...track});
+        this.isMedley = !!this.medleyTracks.length;
         this.songError = '';
         this.songDialog?.nativeElement.showModal();
     }
@@ -479,6 +606,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             this.songDialog?.nativeElement.close();
     }
     onSongModalClosed(): void {
+        this.clearMedleySearch();
         this.updateSpotifyQuery('');
         this.resetYouTubeLookup();
         this.songDraft = this.emptySong();
@@ -617,6 +745,13 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             return;
         this.songError = '';
         const song = { ...this.songDraft, title: this.songDraft.title.trim() };
+        if (this.isMedley && this.medleyTracks.some(track => !track.title.trim() || track.title.trim().length > 200)) {
+            this.songError = 'Enter a title of up to 200 characters for each medley track.';
+            return;
+        }
+        song.medleyTracks = this.isMedley ? this.medleyTracks.map(track => ({
+            title: track.title.trim(), artist: track.artist.trim(), spotifyUrl: track.spotifyUrl.trim(), youtubeUrl: track.youtubeUrl.trim()
+        })) : null;
         const previous = this.editingSongIndex === null ? undefined : this.songs[this.editingSongIndex];
         if (previous && (song.album !== previous.album || song.year !== previous.year || song.albumCoverUrl !== previous.albumCoverUrl)) {
             song.albumId = null;
@@ -647,6 +782,9 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
                 this.updateSpotifyQuery('');
                 this.resetYouTubeLookup();
                 this.songDraft = { ...this.emptySong(), artist: this.artist };
+                this.clearMedleySearch();
+                this.isMedley = false;
+                this.medleyTracks = [];
                 this.spotifySongSearch?.nativeElement.focus();
             } else {
                 this.songDialog?.nativeElement.close();
@@ -1092,15 +1230,27 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             this.changeDetector.markForCheck();
         }
     }
+    get hasSongManagerChanges(): boolean {
+        return this.songSlots.some(slot => !!slot.query.trim() || slot.song !== null) || this.hasSongSeedChanges;
+    }
+
+    private get hasSongSeedChanges(): boolean {
+        const seeds = this.songSettingsSnapshot?.seeds;
+        return !!seeds && this.songs.some(song => song.bracketSongId != null && seeds.has(song.bracketSongId) &&
+            (song.assignedSeed ?? null) !== seeds.get(song.bracketSongId));
+    }
+
     saveSongSettings(): Promise<void> {
+        if (!this.hasSongManagerChanges) {
+            this.closeSongsManager();
+            return Promise.resolve();
+        }
         if (this.songSlots.some(slot => slot.query.trim() && !slot.song)) {
             this.modalErrors['songs'] = 'Choose a Spotify result for each search you entered, or clear the search.';
             return Promise.resolve();
         }
         if (this.stagedSlotCount) {
-            const seeds = this.songSettingsSnapshot?.seeds;
-            if (seeds && this.songs.some(song => song.bracketSongId != null && seeds.has(song.bracketSongId) &&
-                (song.assignedSeed ?? null) !== seeds.get(song.bracketSongId))) {
+            if (this.hasSongSeedChanges) {
                 this.modalErrors['songs'] = 'Save seed changes separately from new tracks. Restore the seed values or remove the new selections.';
                 return Promise.resolve();
             }
@@ -1345,6 +1495,7 @@ export class BracketsPageComponent implements OnInit, OnDestroy {
             this.sessionToastTimer = setTimeout(() => { this.sessionToastMessage = ''; this.changeDetector.markForCheck(); }, 5000);
     }
     ngOnDestroy(): void {
+        this.medleyRequest?.abort();
         this.stopSlotYouTubeSearches();
         this.stopSlotSearch();
         this.cancelLogoSearch();

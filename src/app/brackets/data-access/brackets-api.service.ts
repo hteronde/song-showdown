@@ -13,11 +13,14 @@ export interface CommonsLogo {
   licenseUrl: string | null;
 }
 
+export type SpotifyAlbumTrack = Pick<SpotifyTrack, 'spotifyTrackId' | 'title' | 'artist' | 'spotifyUrl'>;
+
 export interface SpotifyTrack {
   spotifyTrackId: string;
   title: string;
   artist: string;
   album: string;
+  spotifyAlbumId?: string;
   year: number | null;
   albumCoverUrl: string | null;
   spotifyUrl: string | null;
@@ -105,6 +108,11 @@ export class BracketsApiService {
   searchLogos(bracketId: number | null, query: string, signal: AbortSignal): Promise<{ results: CommonsLogo[] }> {
     const path = bracketId === null ? this.baseUrl : `${this.baseUrl}/${bracketId}`;
     return this.request(`${path}/logo-search?${new URLSearchParams({ q: query })}`, { signal });
+  }
+
+  getSpotifyAlbumTracks(bracketId: number | null, albumId: string, signal: AbortSignal): Promise<{ tracks: SpotifyAlbumTrack[] }> {
+    const path = bracketId === null ? this.baseUrl : `${this.baseUrl}/${bracketId}`;
+    return this.request(`${path}/spotify-album-tracks?${new URLSearchParams({ albumId })}`, { signal });
   }
 
   searchSpotify(bracketId: number | null, query: string, signal: AbortSignal): Promise<{ tracks: SpotifyTrack[] }> {

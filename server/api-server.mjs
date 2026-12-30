@@ -1,10 +1,11 @@
+import { saveMedley, serializeMedley } from './bracket-medleys.mjs';
 import { parseBracketLogoUrl, saveBracketLogo } from './bracket-logo-attribution.mjs';
 import { CommonsLogoSearchError, searchCommonsLogos } from './commons-logo-search.mjs';
 import { submitSiteFeedback, listSiteFeedback, deleteSiteFeedback, updateSiteFeedback } from './site-feedback.mjs';
 import { createBracketChatEvents, getBracketChat, getBracketChatUnread, markBracketChatRead, postBracketChatMessage } from './bracket-chat.mjs';
 import { loadBracketSongColors, loadBracketSongRoster } from './bracket-song-colors.mjs';
 import { searchYouTubeVideos, YouTubeSearchError } from './youtube-search.mjs';
-import { searchSpotifyTracks, SpotifySearchError } from './spotify-search.mjs';
+import { searchSpotifyTracks, loadSpotifyAlbumTracks, SpotifySearchError } from './spotify-search.mjs';
 import {saveAutomaticEmailSetting,saveVotingReminderSetting,validateVotingReminderHours} from './bracket-email-settings.mjs';
 import {sendBracketEmail} from './bracket-email.mjs';
 import { processSessionEmails } from './session-emails.mjs';
@@ -390,6 +391,16 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  if (request.method === 'GET' && /^\/api\/admin\/brackets(?:\/\d+)?\/spotify-album-tracks$/.test(url.pathname)) {
+    try {
+      const tracks = await loadSpotifyAlbumTracks(url.searchParams.get('albumId') ?? '');
+      send(200, {tracks});
+    } catch (error) {
+      if (error instanceof SpotifySearchError) send(error.status, {error:error.message});
+      else send(502, {error:'Could not load album tracks from Spotify.'});
+    }
+    return;
+  }
   const spotifySearchPath = url.pathname === '/api/admin/brackets/spotify-search'
     || /^\/api\/admin\/brackets\/\d+\/spotify-search$/.test(url.pathname);
   if (request.method === 'GET' && spotifySearchPath) {
@@ -697,7 +708,7 @@ const server = createServer(async (request, response) => {
            FROM brackets b WHERE b.bracket_id=? AND b.group_id=?`, [id,groupId]);
         if (!rows.length) { send(404, { error:'Bracket not found.' }); return; }
         const [[songs],[members],[rounds]] = await Promise.all([
-          pool.execute('SELECT bs.bracket_song_id AS bracketSongId,bs.position,bs.bracket_album_id AS albumId,bs.seed_number AS seed,bs.assigned_seed AS assignedSeed,s.title,s.artist,s.category,COALESCE(ba.title,s.album) AS album,CASE WHEN ba.bracket_album_id IS NOT NULL THEN ba.year ELSE s.year END AS year,s.youtube_url AS youtubeUrl,s.spotify_url AS spotifyUrl,CASE WHEN ba.bracket_album_id IS NOT NULL THEN ba.album_cover_url ELSE s.album_cover_url END AS albumCoverUrl FROM bracket_songs bs JOIN songs s ON s.song_id=bs.song_id LEFT JOIN bracket_albums ba ON ba.bracket_id=bs.bracket_id AND ba.bracket_album_id=bs.bracket_album_id WHERE bs.bracket_id=? ORDER BY bs.position,bs.bracket_song_id',[id]),
+          pool.execute('SELECT bs.bracket_song_id AS bracketSongId,bs.position,bs.bracket_album_id AS albumId,bs.seed_number AS seed,bs.assigned_seed AS assignedSeed,bs.medley_tracks AS medleyTracks,s.title,s.artist,s.category,COALESCE(ba.title,s.album) AS album,CASE WHEN ba.bracket_album_id IS NOT NULL THEN ba.year ELSE s.year END AS year,s.youtube_url AS youtubeUrl,s.spotify_url AS spotifyUrl,CASE WHEN ba.bracket_album_id IS NOT NULL THEN ba.album_cover_url ELSE s.album_cover_url END AS albumCoverUrl FROM bracket_songs bs JOIN songs s ON s.song_id=bs.song_id LEFT JOIN bracket_albums ba ON ba.bracket_id=bs.bracket_id AND ba.bracket_album_id=bs.bracket_album_id WHERE bs.bracket_id=? ORDER BY bs.position,bs.bracket_song_id',[id]),
           pool.execute('SELECT user_id AS userId,bracket_role FROM bracket_members WHERE bracket_id=? ORDER BY user_id',[id]),
           pool.execute('SELECT MAX(round_number) AS roundCount FROM bracket_rounds WHERE bracket_id=?',[id])
         ]);
@@ -724,6 +735,7 @@ const server = createServer(async (request, response) => {
         let seedingSize;
         try { seedingSize = input.seedingSize === undefined ? undefined : parseSeedingSize(input.seedingSize,count); } catch(error) {send(400,{error:error.message});return;}
         const songDetails = Array.isArray(input.songs) ? input.songs : null;
+        for (const song of songDetails ?? []) serializeMedley(song?.medleyTracks);
         if (songDetails && songDetails.some(song => !song || typeof song.title !== 'string' || !song.title.trim() || song.title.length > 200 || ['artist','category','album','youtubeUrl','spotifyUrl','albumCoverUrl'].some(key => song[key] != null && typeof song[key] !== 'string') || (song.artist?.length ?? 0) > 160 || (song.category?.length ?? 0) > 255 || (song.album?.length ?? 0) > 200 || (song.year != null && (!Number.isInteger(song.year) || song.year < 1 || song.year > 9999)) || ['youtubeUrl','spotifyUrl','albumCoverUrl'].some(key => song[key] && (song[key].length > 2048 || !/^https?:\/\/[^\s]+$/i.test(song[key]))))) {
           send(400, { error: 'Enter valid song details, a year from 1 to 9999, and HTTP or HTTPS song links.' }); return;
         }
@@ -739,6 +751,7 @@ const server = createServer(async (request, response) => {
         try {
           await connection.beginTransaction();
           const existingSongIds=new Map();
+          const existingMedleys=new Map();
           let restartSeededSchedule=false;
           let sessionPlaylists=input.sessionPlaylists;
           if (id) {
@@ -750,8 +763,11 @@ const server = createServer(async (request, response) => {
               if(current.sessions.length && input.sessionScheduleRevision!==current.revision) {await connection.rollback();send(409,{error:'Session dates or results changed while this form was open. Close and reopen the bracket form before saving.'});return;}
             }
             sessionPlaylists ??= await getSessionPlaylists(connection,id);
-            const [existingEntries]=await connection.execute('SELECT bs.bracket_song_id,bs.song_id,bs.seed_number,bs.assigned_seed,s.title FROM bracket_songs bs JOIN songs s ON s.song_id=bs.song_id WHERE bs.bracket_id=? ORDER BY bs.position,bs.bracket_song_id',[id]);
-            for(const entry of existingEntries)existingSongIds.set(Number(entry.bracket_song_id),Number(entry.song_id));
+            const [existingEntries]=await connection.execute('SELECT bs.bracket_song_id,bs.song_id,bs.seed_number,bs.assigned_seed,bs.medley_tracks,s.title FROM bracket_songs bs JOIN songs s ON s.song_id=bs.song_id WHERE bs.bracket_id=? ORDER BY bs.position,bs.bracket_song_id',[id]);
+            for (const entry of existingEntries) {
+              existingSongIds.set(Number(entry.bracket_song_id),Number(entry.song_id));
+              existingMedleys.set(Number(entry.bracket_song_id),entry.medley_tracks);
+            }
             seedingSize ??= input.seedingSize === null ? null : exists[0].seeding_size;
             try {validateSeedTiebreaker(tiebreakerOption,seedingSize);validateAssignedSeeds(songDetails??[],seedingSize,count);}catch(error){await connection.rollback();send(400,{error:error.message});return;}
             const liveInput={...input,title,seedingSize,...(finalePlan??{}),titles,participantIds:participants,tiebreakerOption,anonymous:anonymous??!!exists[0].anonymous,randomizationMode:randomizationMode??exists[0].randomization_mode,sessionDurationMinutes:duration};
@@ -829,6 +845,7 @@ const server = createServer(async (request, response) => {
             }
             const region=Math.floor(i/16)+1, seed=seeds[i];
             const [res]=await connection.execute('INSERT INTO bracket_songs (bracket_id,region_number,song_id,seed_number,bracket_album_id,assigned_seed,position) VALUES (?,?,?,?,?,?,?)',[id,region,songs[0].song_id,seed,details?.albumId??null,seedingSize?details?.assignedSeed??null:null,i+1]); entries.push(Number(res.insertId));
+            await saveMedley(connection,id,res.insertId,details?.medleyTracks === undefined ? existingMedleys.get(Number(details?.bracketSongId)) : details.medleyTracks);
           }
           const [[randomSettings]]=await connection.execute('SELECT randomization_mode AS mode,finale_at AS finaleAt,finale_start_round AS finaleStartRound FROM brackets WHERE bracket_id=?',[id]);
           const rankByEntry=new Map(entries.map((entry,i)=>[entry,songDetails?.[i]?.assignedSeed]));
@@ -1102,9 +1119,9 @@ const server = createServer(async (request, response) => {
                 (w.opens_at IS NULL OR w.opens_at>COALESCE(b.paused_at,NOW(6)) OR NOT ${priorSessionsReadySql('b','w')}) AS isUpcoming,
                 r.round_number AS roundNumber,r.name AS roundName,
                 m.matchup_id AS matchupId,m.matchup_number AS matchupNumber,m.next_matchup_id AS nextMatchupId,
-                a.bracket_song_id AS songAEntryId,CASE WHEN b.seeding_size IS NOT NULL THEN a.assigned_seed ELSE a.seed_number END AS songASeed,sa.title AS songATitle,sa.artist AS songAArtist,
+                a.bracket_song_id AS songAEntryId,CASE WHEN b.seeding_size IS NOT NULL THEN a.assigned_seed ELSE a.seed_number END AS songASeed,sa.title AS songATitle,sa.artist AS songAArtist,a.medley_tracks AS songAMedleyTracks,
                 COALESCE(albumA.title,sa.album) AS songAAlbum,sa.category AS songACategory,CASE WHEN albumA.bracket_album_id IS NOT NULL THEN albumA.year ELSE sa.year END AS songAYear,sa.youtube_url AS songAYoutubeUrl,sa.spotify_url AS songASpotifyUrl,CASE WHEN albumA.bracket_album_id IS NOT NULL THEN albumA.album_cover_url ELSE sa.album_cover_url END AS songAAlbumCoverUrl,
-                c.bracket_song_id AS songBEntryId,CASE WHEN b.seeding_size IS NOT NULL THEN c.assigned_seed ELSE c.seed_number END AS songBSeed,sb.title AS songBTitle,sb.artist AS songBArtist,
+                c.bracket_song_id AS songBEntryId,CASE WHEN b.seeding_size IS NOT NULL THEN c.assigned_seed ELSE c.seed_number END AS songBSeed,sb.title AS songBTitle,sb.artist AS songBArtist,c.medley_tracks AS songBMedleyTracks,
                 COALESCE(albumB.title,sb.album) AS songBAlbum,sb.category AS songBCategory,CASE WHEN albumB.bracket_album_id IS NOT NULL THEN albumB.year ELSE sb.year END AS songBYear,sb.youtube_url AS songBYoutubeUrl,sb.spotify_url AS songBSpotifyUrl,CASE WHEN albumB.bracket_album_id IS NOT NULL THEN albumB.album_cover_url ELSE sb.album_cover_url END AS songBAlbumCoverUrl,
                 m.winner_entry_id AS winnerEntryId,m.random_tiebreaker_vote_entry_id AS randomTiebreakerVoteEntryId,m.admin_tiebreaker_entry_id AS adminTieBreakEntryId,m.tiebreaker_override AS tieOverride,m.decided_tiebreaker AS tieBreakMethod,b.tiebreaker_option AS defaultTiePolicy,reported.votes_a AS reportedVoteCountA,reported.votes_b AS reportedVoteCountB,sw.title AS winnerTitle,
                 ownVote.selected_entry_id AS selectedEntryId,ownVote.comment
@@ -1184,8 +1201,8 @@ const server = createServer(async (request, response) => {
           bracketSongBTitle: songBPending ? `${row.roundName} Song ${firstSlot + 1}` : row.songBTitle,
           ...(songAPending ? { shortSongALabel: `${shortRound} Song ${firstSlot}` } : {}),
           ...(songBPending ? { shortSongBLabel: `${shortRound} Song ${firstSlot + 1}` } : {}),
-          songA: { entryId: Number(row.songAEntryId), boxColor: songColors.get(Number(row.songAEntryId)) ?? null, title: row.songATitle, artist: row.songAArtist?.trim() || null, album: row.songAAlbum, category: row.songACategory, year: row.songAYear, seed: Number(row.songASeed), youtubeUrl: row.songAYoutubeUrl, spotifyUrl: row.songASpotifyUrl, albumCoverUrl: row.songAAlbumCoverUrl },
-          songB: { entryId: Number(row.songBEntryId), boxColor: songColors.get(Number(row.songBEntryId)) ?? null, title: row.songBTitle, artist: row.songBArtist?.trim() || null, album: row.songBAlbum, category: row.songBCategory, year: row.songBYear, seed: Number(row.songBSeed), youtubeUrl: row.songBYoutubeUrl, spotifyUrl: row.songBSpotifyUrl, albumCoverUrl: row.songBAlbumCoverUrl },
+          songA: { entryId: Number(row.songAEntryId), boxColor: songColors.get(Number(row.songAEntryId)) ?? null, title: row.songATitle, artist: row.songAArtist?.trim() || null, medleyTracks: row.songAMedleyTracks, album: row.songAAlbum, category: row.songACategory, year: row.songAYear, seed: Number(row.songASeed), youtubeUrl: row.songAYoutubeUrl, spotifyUrl: row.songASpotifyUrl, albumCoverUrl: row.songAAlbumCoverUrl },
+          songB: { entryId: Number(row.songBEntryId), boxColor: songColors.get(Number(row.songBEntryId)) ?? null, title: row.songBTitle, artist: row.songBArtist?.trim() || null, medleyTracks: row.songBMedleyTracks, album: row.songBAlbum, category: row.songBCategory, year: row.songBYear, seed: Number(row.songBSeed), youtubeUrl: row.songBYoutubeUrl, spotifyUrl: row.songBSpotifyUrl, albumCoverUrl: row.songBAlbumCoverUrl },
           winnerEntryId: row.winnerEntryId === null ? null : Number(row.winnerEntryId),
           tieOverrideExplanation: matchupTieOverrideExplanation(row),
           tieExplanation: matchupTieExplanation(row, ballotsByMatchup.get(Number(row.matchupId)) ?? [], row.defaultTiePolicy,
@@ -1449,10 +1466,10 @@ const server = createServer(async (request, response) => {
               w.week_number AS weekNumber, m.matchup_id AS matchupId,m.next_matchup_id AS nextMatchupId,
               m.matchup_number AS matchupNumber,
               a.bracket_song_id AS songAEntryId, a.region_number AS songARegion,
-              CASE WHEN historyBracket.seeding_size IS NOT NULL THEN a.assigned_seed ELSE a.seed_number END AS songASeed, sa.title AS songATitle, sa.artist AS songAArtist,
+              CASE WHEN historyBracket.seeding_size IS NOT NULL THEN a.assigned_seed ELSE a.seed_number END AS songASeed, sa.title AS songATitle, sa.artist AS songAArtist,a.medley_tracks AS songAMedleyTracks,
               COALESCE(albumA.title,sa.album) AS songAAlbum,sa.category AS songACategory,CASE WHEN albumA.bracket_album_id IS NOT NULL THEN albumA.year ELSE sa.year END AS songAYear,sa.youtube_url AS songAYoutubeUrl,sa.spotify_url AS songASpotifyUrl,CASE WHEN albumA.bracket_album_id IS NOT NULL THEN albumA.album_cover_url ELSE sa.album_cover_url END AS songAAlbumCoverUrl,
               b.bracket_song_id AS songBEntryId, b.region_number AS songBRegion,
-              CASE WHEN historyBracket.seeding_size IS NOT NULL THEN b.assigned_seed ELSE b.seed_number END AS songBSeed, sb.title AS songBTitle, sb.artist AS songBArtist,
+              CASE WHEN historyBracket.seeding_size IS NOT NULL THEN b.assigned_seed ELSE b.seed_number END AS songBSeed, sb.title AS songBTitle, sb.artist AS songBArtist,b.medley_tracks AS songBMedleyTracks,
               COALESCE(albumB.title,sb.album) AS songBAlbum,sb.category AS songBCategory,CASE WHEN albumB.bracket_album_id IS NOT NULL THEN albumB.year ELSE sb.year END AS songBYear,sb.youtube_url AS songBYoutubeUrl,sb.spotify_url AS songBSpotifyUrl,CASE WHEN albumB.bracket_album_id IS NOT NULL THEN albumB.album_cover_url ELSE sb.album_cover_url END AS songBAlbumCoverUrl,
               m.winner_entry_id AS winnerEntryId,m.random_tiebreaker_vote_entry_id AS randomTiebreakerVoteEntryId,m.admin_tiebreaker_entry_id AS adminTieBreakEntryId,m.tiebreaker_override AS tieOverride,m.decided_tiebreaker AS tieBreakMethod,historyBracket.tiebreaker_option AS defaultTiePolicy,reported.votes_a AS reportedVoteCountA,reported.votes_b AS reportedVoteCountB,
               sw.title AS winnerTitle,COALESCE(winningAlbum.title,sw.album) AS winnerAlbum,CASE WHEN winningAlbum.bracket_album_id IS NOT NULL THEN winningAlbum.album_cover_url ELSE sw.album_cover_url END AS winnerAlbumCoverUrl,
@@ -1532,7 +1549,7 @@ const server = createServer(async (request, response) => {
             entryId: row.songAEntryId,
             boxColor: songColors.get(Number(row.songAEntryId)) ?? null,
             title: row.songATitle,
-            artist: row.songAArtist,
+            artist: row.songAArtist, medleyTracks: row.songAMedleyTracks,
             album: row.songAAlbum,
             category: row.songACategory,
             albumCoverUrl: row.songAAlbumCoverUrl,
@@ -1546,7 +1563,7 @@ const server = createServer(async (request, response) => {
             entryId: row.songBEntryId,
             boxColor: songColors.get(Number(row.songBEntryId)) ?? null,
             title: row.songBTitle,
-            artist: row.songBArtist,
+            artist: row.songBArtist, medleyTracks: row.songBMedleyTracks,
             album: row.songBAlbum,
             category: row.songBCategory,
             albumCoverUrl: row.songBAlbumCoverUrl,

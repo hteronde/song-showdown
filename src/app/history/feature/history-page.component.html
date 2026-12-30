@@ -125,6 +125,17 @@
         <app-song-album-art [url]="match.leftAlbumCoverUrl" [title]="match.left"></app-song-album-art>
         <h3>{{ match.left }} <span *ngIf="match.winnerEntryId !== null && match.winnerEntryId === match.leftEntryId">✓</span></h3>
         <p *ngIf="hasMultipleArtists && match.leftArtist as artist">{{ artist }}</p>
+        <ol *ngIf="match.leftMedleyTracks?.length" aria-label="Medley tracks">
+          <li *ngFor="let track of match.leftMedleyTracks">{{ typeof track === 'string' ? track : track.title }}
+            <ng-container *ngIf="typeof track !== 'string'">
+              <span *ngIf="track.artist"> · {{ track.artist }}</span>
+              <div class="listen-links" *ngIf="track.spotifyUrl || track.youtubeUrl">
+                <a *ngIf="track.spotifyUrl" [href]="track.spotifyUrl" target="_blank" rel="noopener noreferrer">Spotify ↗</a>
+                <a *ngIf="track.youtubeUrl" [href]="track.youtubeUrl" target="_blank" rel="noopener noreferrer">YouTube ↗</a>
+              </div>
+            </ng-container>
+          </li>
+        </ol>
         <div class="listen-links" *ngIf="match.leftYoutubeUrl || match.leftSpotifyUrl">
           <span>LISTEN</span>
           <a *ngIf="match.leftYoutubeUrl" [href]="match.leftYoutubeUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Listen to ' + match.left + ' on YouTube (opens in a new tab)'">YouTube ↗</a>
@@ -139,6 +150,17 @@
         <app-song-album-art [url]="match.rightAlbumCoverUrl" [title]="match.right"></app-song-album-art>
         <h3>{{ match.right }} <span *ngIf="match.winnerEntryId !== null && match.winnerEntryId === match.rightEntryId">✓</span></h3>
         <p *ngIf="hasMultipleArtists && match.rightArtist as artist">{{ artist }}</p>
+        <ol *ngIf="match.rightMedleyTracks?.length" aria-label="Medley tracks">
+          <li *ngFor="let track of match.rightMedleyTracks">{{ typeof track === 'string' ? track : track.title }}
+            <ng-container *ngIf="typeof track !== 'string'">
+              <span *ngIf="track.artist"> · {{ track.artist }}</span>
+              <div class="listen-links" *ngIf="track.spotifyUrl || track.youtubeUrl">
+                <a *ngIf="track.spotifyUrl" [href]="track.spotifyUrl" target="_blank" rel="noopener noreferrer">Spotify ↗</a>
+                <a *ngIf="track.youtubeUrl" [href]="track.youtubeUrl" target="_blank" rel="noopener noreferrer">YouTube ↗</a>
+              </div>
+            </ng-container>
+          </li>
+        </ol>
         <div class="listen-links" *ngIf="match.rightYoutubeUrl || match.rightSpotifyUrl">
           <span>LISTEN</span>
           <a *ngIf="match.rightYoutubeUrl" [href]="match.rightYoutubeUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Listen to ' + match.right + ' on YouTube (opens in a new tab)'">YouTube ↗</a>

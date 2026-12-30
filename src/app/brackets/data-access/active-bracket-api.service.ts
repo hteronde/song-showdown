@@ -1,9 +1,10 @@
-import type { BracketLogoAttribution, SessionPlaylist, TiebreakerOption } from './bracket.model';
+import type { BracketMedleyTrack, BracketLogoAttribution, SessionPlaylist, TiebreakerOption } from './bracket.model';
 import {BracketSession} from './bracket.model';
 import { apiRequest } from '../../shared/data-access/api-client';
 import { Injectable } from '@angular/core';
 
 export interface VotingSong {
+  medleyTracks?: BracketMedleyTrack[] | null;
   albumCoverUrl: string | null;
   boxColor?: string | null;
   entryId: number | null;

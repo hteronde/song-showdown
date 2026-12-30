@@ -1,3 +1,4 @@
+import { saveMedley } from './bracket-medleys.mjs';
 import {getSessionPlaylists} from './session-playlists.mjs';
 import {parseDraftSettings,prepareBracketDraft} from './bracket-drafts.mjs';
 export function duplicateBracketTitle(title) {return `${Array.from(title).slice(0,155).join('').trimEnd()} copy`;}
@@ -7,7 +8,7 @@ export async function duplicateBracket(c,{bracketId,groupId,userId,input={}}) {
   const source=rows[0],stored=source.status==='draft'?parseDraftSettings(source.draft_settings):{};
   const [[rounds]]=await c.execute('SELECT MAX(round_number) AS roundCount FROM bracket_rounds WHERE bracket_id=?',[bracketId]);
   const [entries]=await c.execute(`SELECT bs.bracket_song_id AS bracketSongId,bs.bracket_album_id AS albumId,bs.region_number AS region,bs.seed_number AS seed,bs.assigned_seed AS assignedSeed,
-    s.artist AS songArtist,s.title,s.category,s.youtube_url AS youtubeUrl,s.spotify_url AS spotifyUrl,
+    s.artist AS songArtist,s.title,bs.medley_tracks AS medleyTracks,s.category,s.youtube_url AS youtubeUrl,s.spotify_url AS spotifyUrl,
     COALESCE(a.title,s.album) AS album,CASE WHEN a.bracket_album_id IS NOT NULL THEN a.year ELSE s.year END AS year,
     CASE WHEN a.bracket_album_id IS NOT NULL THEN a.album_cover_url ELSE s.album_cover_url END AS albumCoverUrl
     FROM bracket_songs bs JOIN songs s ON s.song_id=bs.song_id LEFT JOIN bracket_albums a ON a.bracket_id=bs.bracket_id AND a.bracket_album_id=bs.bracket_album_id
@@ -30,6 +31,7 @@ export async function duplicateBracket(c,{bracketId,groupId,userId,input={}}) {
     const [record]=await c.execute('INSERT INTO songs (artist,title,album,year,category,youtube_url,spotify_url,album_cover_url) VALUES (?,?,?,?,?,?,?,?)',[song.songArtist,song.title,song.album,song.year,song.category,song.youtubeUrl,song.spotifyUrl,song.albumCoverUrl]);
     const albumId=song.albumId==null?null:albumIds.get(Number(song.albumId));
     const [entry]=await c.execute('INSERT INTO bracket_songs (bracket_id,region_number,song_id,seed_number,assigned_seed,bracket_album_id,position) VALUES (?,?,?,?,?,?,?)',[copyId,song.region,record.insertId,song.seed,song.assignedSeed,albumId,copiedSongs.length+1]);
+    await saveMedley(c,copyId,entry.insertId,song.medleyTracks);
     const staged=Array.isArray(prepared.settings.songs)?prepared.settings.songs.find(item=>item.bracketSongId!=null?Number(item.bracketSongId)===Number(song.bracketSongId):item.title===song.title):null;
     copiedSongs.push({position:copiedSongs.length+1,bracketSongId:Number(entry.insertId),albumId,title:song.title,category:song.category??'',album:song.album??'',year:song.year,youtubeUrl:song.youtubeUrl??'',spotifyUrl:song.spotifyUrl??'',albumCoverUrl:song.albumCoverUrl??'',seed:song.seed,assignedSeed:staged&&Object.hasOwn(staged,'assignedSeed')?staged.assignedSeed:song.assignedSeed});
   }

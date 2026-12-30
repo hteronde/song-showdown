@@ -1,3 +1,4 @@
+import { saveMedley, serializeMedley } from './bracket-medleys.mjs';
 import { isolateBracketSong } from './bracket-song-ownership.mjs';
 import { getSongOrderLocks, assertSongOrderUnlocked } from './song-order-locks.mjs';
 import { validateAssignedSeeds, seededOrder } from './bracket-seeding.mjs';
@@ -9,6 +10,7 @@ import { assignSongSeeds } from './song-seeds.mjs';
 export function validateBracketSongs(songs) {
   if (!Array.isArray(songs) || songs.length > 128) throw new Error('Provide up to 128 songs.');
   for (const song of songs) {
+    serializeMedley(song?.medleyTracks);
     if (!song || typeof song.title !== 'string' || !song.title.trim() || song.title.length > 200) throw new Error('Each song needs a title of up to 200 characters.');
     for (const [key, max] of Object.entries({artist:160,category:255,album:200,youtubeUrl:2048,spotifyUrl:2048,albumCoverUrl:2048})) {
       if (song[key] != null && (typeof song[key] !== 'string' || song[key].length > max)) throw new Error('Invalid song details.');
@@ -39,7 +41,7 @@ export async function saveBracketSongs(connection, { bracketId, groupId, userId,
   }
   input={...input,songs:await resolveSongAlbums(connection,bracketId,input.songs)};
   const [[activity]] = await connection.execute('SELECT (SELECT COUNT(*) FROM votes WHERE bracket_id=?) + (SELECT COUNT(*) FROM bracket_finale_sessions WHERE bracket_id=?) + (SELECT COUNT(*) FROM matchups WHERE bracket_id=? AND winner_entry_id IS NOT NULL) AS total',[bracketId,bracketId,bracketId]);
-  const [existing] = await connection.execute('SELECT bracket_song_id,song_id,seed_number,assigned_seed FROM bracket_songs WHERE bracket_id=? ORDER BY position,bracket_song_id',[bracketId]);
+  const [existing] = await connection.execute('SELECT bracket_song_id,song_id,seed_number,assigned_seed,medley_tracks FROM bracket_songs WHERE bracket_id=? ORDER BY position,bracket_song_id',[bracketId]);
   if(input.metadataOnly) {
     // Never let a stale editor or supplied reset flag rebuild a live tournament.
     if(!existing.length || existing.length!==input.songs.length || !existing.every((entry,i)=>Number(entry.bracket_song_id)===input.songs[i].bracketSongId))
@@ -96,6 +98,7 @@ export async function saveBracketSongs(connection, { bracketId, groupId, userId,
       songId=created.insertId;
     }
     const [entry]=await connection.execute('INSERT INTO bracket_songs (bracket_id,region_number,song_id,seed_number,bracket_album_id,assigned_seed,position) VALUES (?,?,?,?,?,?,?)',[bracketId,Math.floor(i/16)+1,songId,seeds[i],song.albumId??null,previous?.assigned_seed??null,i+1]);
+    await saveMedley(connection,bracketId,entry.insertId,song.medleyTracks === undefined ? previous?.medley_tracks : song.medleyTracks);
     entries.push(Number(entry.insertId)); savedSongs.push({...song,position:i+1,seed:seeds[i],assignedSeed:previous?.assigned_seed??null,bracketSongId:Number(entry.insertId)});
   }
   if (fieldComplete && bracket.seeding_size) {

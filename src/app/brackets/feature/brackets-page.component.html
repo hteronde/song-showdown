@@ -78,10 +78,10 @@
       </div>
       <div class="participant-summary">
         <span aria-live="polite">{{ enteredSongCount }} / {{ songCount }} songs</span>
-        <button class="add-song" type="button" aria-haspopup="dialog" aria-controls="songs-manager-dialog" (click)="openSongsManager()">Manage Songs</button>
-        <button class="cancel" type="button" (click)="openSongModal()" [disabled]="songSaving || songs.length >= songCount">Add one song</button>
+        <button [class.add-song]="pageMode === 'add'" [class.cancel]="pageMode !== 'add'" [class.manage-section-button]="pageMode === 'edit'" type="button" aria-haspopup="dialog" aria-controls="songs-manager-dialog" (click)="openSongsManager()">Manage Songs</button>
+        <button *ngIf="pageMode === 'add'" class="cancel" type="button" (click)="openSongModal()" [disabled]="songSaving || songs.length >= songCount">Add one song</button>
       </div>
-      <ol class="song-step-list added-songs" *ngIf="songs.length">
+      <ol class="song-step-list added-songs" *ngIf="pageMode === 'add' && songs.length">
         <li *ngFor="let song of songs; let i = index">
           <div>{{ i + 1 }}. {{ song.title }}<small *ngIf="song.artist || song.album">{{ song.artist }}{{ song.artist && song.album ? ' · ' : '' }}{{ song.album }}</small></div>
           <div class="song-row-actions">
@@ -129,7 +129,7 @@
       <h3 id="bracket-sessions-heading" tabindex="-1">Sessions</h3>
       <div class="form-grid">
         <div class="field wide">
-          <div class="participant-summary"><span>{{ projectedSessionCount }} {{ projectedSessionCount === 1 ? 'session' : 'sessions' }}{{ editingStatus === 'complete' ? '' : ' planned' }}<ng-container *ngIf="startAt"> · Starts {{ startAt | date:'medium' }}</ng-container><br><small>{{ songsPerSession }} matchups per session · {{ noSessionTimer ? 'No timer' : durationUnit === 'weeks' ? (durationValue * 7) + ' days' : durationValue + ' ' + durationUnit }}</small><ng-container *ngIf="finaleDate"><br><small>Finale {{ finaleDate | date:'mediumDate' }}</small></ng-container></span><button class="cancel" type="button" aria-haspopup="dialog" aria-controls="session-settings-dialog" (click)="openSessionSettings()" [disabled]="!canEditSessionSettings || saving || sessionsSaving" [title]="!canEditSessionSettings ? 'Sessions cannot be edited after the bracket is complete.' : 'Manage session settings'">Manage Sessions</button></div>
+          <div class="participant-summary"><span>{{ projectedSessionCount }} {{ projectedSessionCount === 1 ? 'session' : 'sessions' }}{{ editingStatus === 'complete' ? '' : ' planned' }}<ng-container *ngIf="startAt"> · Starts {{ startAt | date:'medium' }}</ng-container><br><small>{{ songsPerSession }} matchups per session · {{ noSessionTimer ? 'No timer' : durationUnit === 'weeks' ? (durationValue * 7) + ' days' : durationValue + ' ' + durationUnit }}</small><ng-container *ngIf="finaleDate"><br><small>Finale {{ finaleDate | date:'mediumDate' }}</small></ng-container></span><button class="cancel" [class.manage-section-button]="pageMode === 'edit'" type="button" aria-haspopup="dialog" aria-controls="session-settings-dialog" (click)="openSessionSettings()" [disabled]="!canEditSessionSettings || saving || sessionsSaving" [title]="!canEditSessionSettings ? 'Sessions cannot be edited after the bracket is complete.' : 'Manage session settings'">Manage Sessions</button></div>
           <p class="field-error" id="session-settings-error" *ngIf="fieldErrors.startAt" role="alert">Set the start date in Manage Sessions.</p>
         </div>
       </div>
@@ -138,7 +138,7 @@
       <h3 id="participants-emails-heading" tabindex="-1">Participants and emails</h3>
       <div class="form-grid">
         <div class="field wide">
-          <div class="participant-summary"><span>{{ participantIds.length }} {{ participantIds.length === 1 ? 'participant' : 'participants' }} assigned</span><button class="cancel" type="button" (click)="openParticipantsModal()">Manage Participants</button></div>
+          <div class="participant-summary"><span>{{ participantIds.length }} {{ participantIds.length === 1 ? 'participant' : 'participants' }} assigned</span><button class="cancel" [class.manage-section-button]="pageMode === 'edit'" type="button" (click)="openParticipantsModal()">Manage Participants</button></div>
           <p class="hint">New participants receive invitations when a bracket is published. Participants must accept before viewing bracket details.</p>
           <p class="hint">To remove someone, use Remove in Manage Participants and save. Their recorded votes are kept.</p>
           <p role="status" *ngIf="invitationNotice">{{ invitationNotice }}</p>
@@ -215,7 +215,7 @@
     <dialog #songsManagerDialog id="songs-manager-dialog" class="song-dialog" aria-labelledby="songs-manager-title" (cancel)="$event.preventDefault();closeSongsManager()">
       <ng-container *ngTemplateOutlet="sessionToastTemplate"></ng-container>
       <h3 id="songs-manager-title">Manage Songs</h3>
-      <p class="hint">Search each empty slot and choose a Spotify result to fill in the song details. Save Changes adds your selections in slot order.</p>
+      <p class="hint">Search each empty slot and choose a Spotify result to fill in the song details. Save Changes adds your selections in slot order. Editing an existing song saves from its own dialog.</p>
     <section class="song-entry" aria-labelledby="bracket-songs-heading">
       <span class="stat-label">BRACKET SONGS</span>
       <h3 id="bracket-songs-heading">Songs · {{ enteredSongCount + stagedSlotCount }} / {{ songCount }}</h3>
@@ -280,7 +280,7 @@
       </ol>
       <button class="cancel" type="button" (click)="openSongModal()" [disabled]="!!stagedSlotCount || songs.length >= songCount">Enter a song manually</button>
     </section>
-      <p class="field-error" *ngIf="modalErrors['songs']" role="alert">{{ modalErrors['songs'] }}</p><div class="song-modal-actions"><button class="add-song" type="button" (click)="saveSongSettings()" [disabled]="songSaving || !!modalSaving || slotYouTubeLoading">{{ modalSaving === 'songs' ? 'SAVING…' : 'Save Changes' }}</button><button class="cancel" type="button" (click)="closeSongsManager()" [disabled]="songSaving || !!modalSaving">Close</button></div>
+      <p class="field-error" *ngIf="modalErrors['songs']" role="alert">{{ modalErrors['songs'] }}</p><div class="song-modal-actions"><button class="add-song" type="button" (click)="saveSongSettings()" [disabled]="songSaving || !!modalSaving || slotYouTubeLoading">{{ modalSaving === 'songs' ? 'Saving…' : hasSongManagerChanges ? 'Save Changes' : 'Done' }}</button><button class="cancel" type="button" *ngIf="hasSongManagerChanges" (click)="closeSongsManager()" [disabled]="songSaving || !!modalSaving">Cancel</button></div>
     </dialog>
     <dialog #songOrderDialog id="song-order-dialog" class="song-dialog" aria-labelledby="song-order-title" (cancel)="songOrderSaving && $event.preventDefault()">
       <h3 id="song-order-title">Reorder Songs</h3>
@@ -402,6 +402,59 @@
             </li>
           </ul>
           <label>Song title<input name="songTitle" [(ngModel)]="songDraft.title" required maxlength="200"></label>
+          <label class="song-full-row medley-toggle"><span><input type="checkbox" name="isMedley" [ngModel]="isMedley" (ngModelChange)="toggleMedley($event)"> Medley</span></label>
+          <fieldset class="song-full-row medley-editor" *ngIf="isMedley">
+            <legend>Medley tracks</legend>
+            <fieldset *ngFor="let track of medleyTracks; let i = index" class="medley-editor">
+              <legend>Track {{ i + 1 }}</legend>
+              <div class="song-modal-actions">
+                <button class="cancel" type="button" (click)="moveMedleyTrack(i, -1)" [disabled]="songSaving || i === 0" [attr.aria-label]="'Move track ' + (i + 1) + ' up'">Move up</button>
+                <button class="cancel" type="button" (click)="moveMedleyTrack(i, 1)" [disabled]="songSaving || i === medleyTracks.length - 1" [attr.aria-label]="'Move track ' + (i + 1) + ' down'">Move down</button>
+                <button class="cancel" type="button" (click)="removeMedleyTrack(i)" [disabled]="songSaving || medleyTracks.length <= 2" [attr.aria-label]="'Remove track ' + (i + 1)">Remove</button>
+              </div>
+              <div class="song-fields">
+                <label>Song title<input [name]="'medley-title-' + i" [(ngModel)]="track.title" (ngModelChange)="clearMedleySearch()" maxlength="200" required></label>
+                <label>Artist (optional)<input [name]="'medley-artist-' + i" [(ngModel)]="track.artist" (ngModelChange)="clearMedleySearch()" maxlength="160"></label>
+                <label>Spotify URL<input type="url" [name]="'medley-spotify-' + i" [(ngModel)]="track.spotifyUrl" maxlength="2048"></label>
+                <label>YouTube URL<input type="url" [name]="'medley-youtube-' + i" [(ngModel)]="track.youtubeUrl" maxlength="2048"></label>
+              </div>
+              <div class="song-modal-actions">
+                <button class="cancel" type="button" (click)="searchMedleyTrack(i, 'spotify')" [disabled]="songSaving || track.title.trim().length < 2">Search Spotify</button>
+                <button class="cancel" type="button" (click)="searchMedleyTrack(i, 'youtube')" [disabled]="songSaving || !track.title.trim() || !(track.artist || songDraft.artist || artist).trim()">Search YouTube</button>
+              </div>
+              <ng-container *ngIf="medleySearchIndex === i">
+                <p *ngIf="medleySearchMessage" class="hint" role="status">{{ medleySearchMessage }}</p>
+                <ul class="song-search-results" *ngIf="medleySpotifyResults.length">
+                  <li *ngFor="let result of medleySpotifyResults">
+                    <button class="cancel song-search-result" type="button" [disabled]="songSaving" (click)="selectMedleySpotify(track, result)">
+                      <span><strong>{{ result.title }}</strong><small>{{ result.artist }} · {{ result.album }}</small></span>
+                    </button>
+                    <button *ngIf="result.spotifyAlbumId" class="cancel" type="button" [disabled]="songSaving" (click)="browseMedleyAlbum(i, result)" [attr.aria-label]="'Browse tracks on ' + result.album">Browse album</button>
+                  </li>
+                </ul>
+                <div *ngIf="medleyAlbumTracks.length">
+                  <strong>{{ medleyAlbumName }}</strong>
+                  <p class="hint">Select tracks to add in album order.</p>
+                  <ol class="medley-album-tracks">
+                    <li *ngFor="let item of medleyAlbumTracks; let trackIndex = index">
+                      <label><input type="checkbox" [name]="'album-track-' + trackIndex" [(ngModel)]="item.selected" [disabled]="songSaving"> {{ item.track.title }}</label>
+                      <a *ngIf="item.track.spotifyUrl" [href]="item.track.spotifyUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Open ' + item.track.title + ' in Spotify'">Spotify ↗</a>
+                    </li>
+                  </ol>
+                  <button class="cancel" type="button" (click)="addMedleyAlbumTracks(i)" [disabled]="songSaving || !hasSelectedMedleyAlbumTracks">Use selected tracks</button>
+                </div>
+                <ul class="song-search-results" *ngIf="medleyYouTubeResults.length">
+                  <li *ngFor="let video of medleyYouTubeResults">
+                    <button class="cancel song-search-result" type="button" [disabled]="songSaving" (click)="track.youtubeUrl = video.url; clearMedleySearch()">
+                      <span><strong>{{ video.title }}</strong><small>{{ video.channel }}</small></span>
+                    </button>
+                    <a [href]="video.url" target="_blank" rel="noopener noreferrer">Preview ↗</a>
+                  </li>
+                </ul>
+              </ng-container>
+            </fieldset>
+            <button class="cancel" type="button" (click)="addMedleyTrack()" [disabled]="songSaving || medleyTracks.length >= 32">Add track</button>
+          </fieldset>
           <label>Artist<input name="songArtist" [(ngModel)]="songDraft.artist" maxlength="160"></label>
           <label>Album<input name="songAlbum" [(ngModel)]="songDraft.album" maxlength="200"></label>
           <label>Release year<input name="songYear" [(ngModel)]="songDraft.year" type="number" min="1" max="9999" step="1"></label>

@@ -423,12 +423,17 @@ test('HTTP + disposable MySQL integration', {skip: !enabled, timeout: 120000}, a
         return snapshots;
       };
       const before=await structure();
-      const body={metadataOnly:true,resetHistory:true,songs:detail.songs.map((song,i)=>({...song,seed:16,assignedSeed:16,title:i===0?'Commissioner edit':song.title,youtubeUrl:'https://youtube.com/watch?v=test'}))};
+      const medleyTracks=['Opening track','Closing track'];
+      const body={metadataOnly:true,resetHistory:true,songs:detail.songs.map((song,i)=>({
+        ...song,seed:16,assignedSeed:16,title:i===0?'Commissioner edit':song.title,
+        youtubeUrl:'https://youtube.com/watch?v=test',...(i===0?{medleyTracks}:{})
+      }))};
       const edited=await http(`${path}/songs`,{cookie:a.member.cookie,method:'PUT',body});
       assert.deepEqual(await structure(),before,'metadata edits preserve the entire tournament and ballots');
       assert.equal((await http(`${path}/songs`,{cookie:a.member.cookie,method:'PUT',body:{...body,songs:[...body.songs].reverse()}})).status,409);
       assert.deepEqual(await structure(),before,'stale order cannot reset a tournament');
       assert.equal(edited.status,200,JSON.stringify(edited.body));
+      assert.deepEqual((await http(path,{cookie:a.member.cookie})).body.bracket.songs[0].medleyTracks,medleyTracks);
       const [[original]]=await db.pool.execute('SELECT title FROM songs WHERE song_id=?',[source.song_id]);
       assert.notEqual(original.title,'Commissioner edit');
       await db.pool.execute("UPDATE bracket_members SET invitation_status='pending' WHERE bracket_id=? AND user_id=?",[br.id,a.member.id]);
